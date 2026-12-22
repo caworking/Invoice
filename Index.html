@@ -1,0 +1,325 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Invoice Suite – Solid Print (No Blank Pages)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { color-scheme: light; }
+    body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; }
+    .brand-gradient { background: radial-gradient(90% 120% at 10% 10%, #0ea5e9 0%, #0f172a 60%); }
+    .glass { backdrop-filter: blur(10px); background: linear-gradient(135deg, rgba(255,255,255,0.97), rgba(255,255,255,0.9)); }
+    .chip { background: rgba(2,6,23,0.06); color: #0f172a; }
+    .shadow-soft { box-shadow: 0 12px 30px rgba(2,6,23,0.15); }
+    .tab-active { background: rgba(255,255,255,0.18); color: #fff; border-color: rgba(255,255,255,0.5); }
+    .no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .table-wrapper { overflow-x: auto; }
+    .screen-paper { background: #fff; border: 1px solid #e5e7eb; border-radius: 16px; }
+
+    /* Print templates are not used directly for window.print; we clone their HTML into a new window */
+    #printA4Root, #printListRoot { display: none; }
+
+    /* Pretty A4 styles when shown in preview container */
+    .paper-a4 { width: 794px; margin: 0 auto; padding: 32px; background: #fff; color: #000; border: 1px solid #000; box-sizing: border-box; }
+    .p-tag { display:inline-block; padding:2px 8px; border:1px solid #000; font-size:12px; border-radius:999px; }
+    .p-zebra tbody tr:nth-child(odd) td { background:#fafafa; }
+    .tight th, .tight td { padding-top: 6px; padding-bottom: 6px; }
+
+    /* Preview modal */
+    #previewModalBackdrop { background: rgba(2,6,23,0.64); }
+
+    /* Searchable dropdown styles */
+    .dd-item { padding: 8px 10px; cursor: pointer; }
+    .dd-item:hover, .dd-item.active { background: #f1f5f9; }
+  </style>
+</head>
+<body class="min-h-screen brand-gradient">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+    <!-- Header -->
+    <header class="flex items-center justify-between gap-4 mb-6">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-white/20 grid place-items-center text-white text-xl font-bold">₹</div>
+        <div>
+          <h1 class="text-white text-2xl sm:text-3xl font-bold">Invoice Suite</h1>
+          <p class="text-white/80 text-sm">Sale Invoice • Saved • Settings</p>
+        </div>
+      </div>
+      <div></div>
+    </header>
+
+    <!-- Tabs -->
+    <nav class="mb-6">
+      <div class="flex flex-wrap gap-2">
+        <button data-tab="tab-master" class="tab-btn px-4 py-2 rounded-xl border border-white/30 text-white/90 hover:bg-white/10">Master</button>
+        <button data-tab="tab-invoice" class="tab-btn px-4 py-2 rounded-xl border border-white/30 text-white/90 hover:bg-white/10">Sale Invoice</button>
+        <button data-tab="tab-saved" class="tab-btn px-4 py-2 rounded-xl border border-white/30 text-white/90 hover:bg-white/10">Saved Invoices</button>
+        <button data-tab="tab-settings" class="tab-btn px-4 py-2 rounded-xl border border-white/30 text-white/90 hover:bg-white/10">Settings</button>
+      </div>
+    </nav>
+
+    <div class="space-y-6">
+      <!-- MASTER -->
+      <section id="tab-master" class="tab-panel grid gap-6">
+        <div class="glass rounded-2xl p-4 sm:p-5 lg:p-6 shadow-soft">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+            <div>
+              <h2 class="text-lg font-semibold text-slate-900">Master</h2>
+              <p class="text-slate-500 text-sm">Manage Parties and Items</p>
+            </div>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <label class="text-slate-700 text-sm font-medium">Select page</label>
+              <select id="masterSelect" class="w-full sm:w-auto rounded-lg border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-300">
+                <option value="party">Party Master</option>
+                <option value="item">Item Master</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Party Master -->
+        <div id="page-party" class="grid gap-6">
+          <div class="glass rounded-2xl p-4 sm:p-5 lg:p-6 shadow-soft">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 flex-1">
+                <span class="chip text-xs px-2.5 py-1 rounded-full whitespace-nowrap">Party Master</span>
+                <input id="partySearch" class="w-full sm:w-48 lg:w-72 rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-300" placeholder="Search party..." />
+              </div>
+              <button id="addPartyBtn" class="w-full sm:w-auto px-4 py-2 rounded-lg bg-slate-900 hover:bg-black text-white transition font-medium">Create Party</button>
+            </div>
+            <div class="overflow-x-auto -mx-4 sm:mx-0">
+              <div class="inline-block min-w-full align-middle">
+                <table class="min-w-full text-sm">
+                  <thead>
+                    <tr class="text-left text-slate-600 border-b border-slate-200">
+                      <th class="py-3 px-2 sm:px-4 font-medium">Name</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium hidden sm:table-cell">GSTIN</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium hidden md:table-cell">State</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium hidden lg:table-cell">Phone</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="partyTable" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Item Master -->
+        <div id="page-item" class="grid gap-6 hidden">
+          <div class="glass rounded-2xl p-4 sm:p-5 lg:p-6 shadow-soft">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 flex-1">
+                <span class="chip text-xs px-2.5 py-1 rounded-full whitespace-nowrap">Item Master</span>
+                <input id="itemSearch" class="w-full sm:w-48 lg:w-72 rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-300" placeholder="Search item..." />
+              </div>
+              <button id="addItemBtn" class="w-full sm:w-auto px-4 py-2 rounded-lg bg-slate-900 hover:bg-black text-white transition font-medium">Create Item</button>
+            </div>
+            <div class="overflow-x-auto -mx-4 sm:mx-0">
+              <div class="inline-block min-w-full align-middle">
+                <table class="min-w-full text-sm">
+                  <thead>
+                    <tr class="text-left text-slate-600 border-b border-slate-200">
+                      <th class="py-3 px-2 sm:px-4 font-medium">Item</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium text-right hidden sm:table-cell">HSN</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium text-right hidden md:table-cell">Rate</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium text-right hidden lg:table-cell">GST%</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="itemTable" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SALE INVOICE -->
+      <section id="tab-invoice" class="tab-panel hidden space-y-6">
+        <div class="glass rounded-2xl p-5 sm:px-6 sm:py-6 shadow-soft">
+          <!-- Controls -->
+          <div class="flex flex-col gap-4 mb-5">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+              <span class="chip text-xs px-2.5 py-1 rounded-full whitespace-nowrap">Invoice</span>
+              <div class="flex flex-col sm:flex-row gap-2 flex-1">
+                <div class="relative">
+                  <input id="invoiceNumber" class="w-full sm:w-40 rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-300" placeholder="Auto-generated" />
+                  <div id="numberingModeIndicator" class="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-blue-600 text-white text-xs grid place-items-center font-bold" title="Auto numbering enabled">A</div>
+                </div>
+                <input id="invoiceDate" type="date" class="w-full sm:w-40 rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-300" />
+              </div>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <button id="newInvoiceBtn" class="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-900 font-medium transition">New</button>
+              <button id="saveInvoiceBtn" class="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium transition">Save</button>
+              <button id="previewBtn" class="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-black text-white font-medium transition">Preview & Print</button>
+            </div>
+          </div>
+
+          <!-- Bill To / From -->
+          <div class="grid md:grid-cols-2 gap-5 screen-paper p-4">
+            <div>
+              <h3 class="text-slate-900 font-semibold mb-2">Bill To</h3>
+              <div class="space-y-2">
+                <div class="relative" id="partySearchWrap">
+                  <input id="invoicePartySearch" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-300" placeholder="Search party & select..." autocomplete="off" />
+                  <div id="invoicePartyDropdown" class="absolute z-20 mt-1 w-full max-h-56 overflow-auto bg-white border border-slate-200 rounded-lg shadow hidden"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <input id="invoicePartyGST" class="rounded-lg border border-slate-300 px-3 py-2.5" placeholder="GSTIN" />
+                  <input id="invoicePartyPhone" class="rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Phone" />
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <input id="invoicePartyState" class="rounded-lg border border-slate-300 px-3 py-2.5" placeholder="State (e.g., MH)" />
+                  <input id="invoicePlace" class="rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Place of Supply (State Code)" />
+                </div>
+                <textarea id="invoicePartyAddress" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Address"></textarea>
+              </div>
+            </div>
+            <div class="md:text-right">
+              <h3 class="text-slate-900 font-semibold mb-2">From</h3>
+              <div id="companyDisplay" class="text-slate-900">
+                <div class="font-semibold" id="dispCompanyName">Your Company</div>
+                <div id="dispCompanyAddress">Address</div>
+                <div>State: <span id="dispCompanyState">-</span></div>
+                <div>GSTIN: <span id="dispCompanyGSTIN">-</span></div>
+                <div>Phone: <span id="dispCompanyPhone">-</span></div>
+                <div>Email: <span id="dispCompanyEmail">-</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Items -->
+          <div class="overflow-x-auto -mx-4 sm:mx-0 mt-5">
+            <div class="inline-block min-w-full align-middle">
+              <table class="min-w-full text-sm screen-paper">
+                <thead>
+                  <tr class="text-left text-slate-600 border-b border-slate-200">
+                    <th class="py-3 px-2 sm:px-4 font-medium">#</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium">Item</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium text-right hidden sm:table-cell">HSN</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium text-right">Qty</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium text-right">Rate</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium text-right hidden md:table-cell">GST%</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium text-right">Amount</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="invoiceItems" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="mt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <button id="addRowBtn" class="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-black text-white font-medium transition">Add Row</button>
+            <div class="relative flex-1 sm:max-w-xs">
+              <input id="invoiceItemSearch" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Search & add item from ledger..." autocomplete="off">
+              <div id="invoiceItemDropdown" class="absolute z-20 mt-1 w-full max-h-56 overflow-auto bg-white border border-slate-200 rounded-lg shadow hidden"></div>
+            </div>
+          </div>
+
+          <!-- Totals -->
+          <div class="grid md:grid-cols-2 gap-5 mt-6">
+            <div class="space-y-3">
+              <div class="grid grid-cols-2 gap-3">
+                <input id="invoiceNotes" class="col-span-2 rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Notes (optional)" />
+                <div>
+                  <label class="block text-sm text-slate-700 mb-1 flex items-center gap-2">
+                    Round Off 
+                    <span id="autoRoundIndicator" class="text-xs px-2 py-0.5 bg-green-100 text-green-700 rounded-full hidden">🔄 Auto</span>
+                  </label>
+                  <div class="flex gap-2">
+                    <input id="roundOff" type="number" step="0.01" class="flex-1 rounded-lg border border-slate-300 px-3 py-2.5" placeholder="0.00" />
+                    <button id="resetAutoRound" class="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition hidden" title="Reset to auto-rounding">🔄</button>
+                  </div>
+                  <div class="text-xs text-slate-500 mt-1" id="roundOffHint">Manual entry (auto-rounding disabled)</div>
+                </div>
+                <div>
+                  <label class="block text-sm text-slate-700 mb-1">Extra Charges</label>
+                  <input id="extraCharges" type="number" step="0.01" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="0.00" />
+                </div>
+              </div>
+              <div class="screen-paper p-3">
+                <div class="text-slate-700 text-sm mb-2">Tax Type (auto): <span id="taxTypeLabel" class="font-medium text-slate-900">-</span></div>
+                <div class="grid grid-cols-3 gap-2 text-sm">
+                  <div class="border border-slate-200 rounded-lg p-2">
+                    <div class="text-slate-600">CGST</div>
+                    <div id="cgstTotal" class="font-medium">₹0.00</div>
+                  </div>
+                  <div class="border border-slate-200 rounded-lg p-2">
+                    <div class="text-slate-600">SGST</div>
+                    <div id="sgstTotal" class="font-medium">₹0.00</div>
+                  </div>
+                  <div class="border border-slate-200 rounded-lg p-2">
+                    <div class="text-slate-600">IGST</div>
+                    <div id="igstTotal" class="font-medium">₹0.00</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-paper p-4">
+              <div class="flex justify-between py-1">
+                <span class="text-slate-700">Sub Total</span>
+                <span id="subTotal" class="font-medium">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1">
+                <span class="text-slate-700">GST</span>
+                <span id="gstTotal" class="font-medium">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1">
+                <span class="text-slate-700">Extra Charges</span>
+                <span id="extraTotal" class="font-medium">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-2 mt-2 border-t border-slate-200">
+                <span class="text-slate-900 font-semibold">Grand Total</span>
+                <span id="grandTotal" class="text-slate-900 font-semibold">₹0.00</span>
+              </div>
+              <div class="text-right text-xs text-slate-500 mt-1">
+                Amount in words: <span id="amountWords">Zero Rupees Only</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SAVED -->
+      <section id="tab-saved" class="tab-panel hidden space-y-6">
+        <div class="glass rounded-2xl p-5 sm:px-6 sm:py-6 shadow-soft">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+            <h2 class="text-lg font-semibold text-slate-900">Saved Invoices (Local)</h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <!-- Searchable Party Filter -->
+              <div class="relative">
+                <input id="savedPartyInput" class="rounded-lg border border-slate-300 px-3 py-2.5 min-w-[200px]" placeholder="All Parties (type to search)" autocomplete="off" />
+                <div id="savedPartyDropdown" class="absolute z-30 mt-1 w-full max-h-56 overflow-auto bg-white border border-slate-200 rounded-lg shadow hidden"></div>
+                <!-- Hidden value holder for current selection -->
+                <input type="hidden" id="savedPartyFilter" value="">
+              </div>
+              <input id="savedFrom" type="date" class="rounded-lg border border-slate-300 px-3 py-2.5" />
+              <input id="savedTo" type="date" class="rounded-lg border border-slate-300 px-3 py-2.5" />
+              <input id="savedSearch" class="rounded-lg border border-slate-300 px-3 py-2.5 w-32" placeholder="Search no..." />
+              <button id="printListBtn" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-black text-white transition">Print List</button>
+            </div>
+          </div>
+          <div id="savedInvoicesGrid" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <!-- Cards will be populated here -->
+          </div>
+          <p class="text-xs text-slate-500 mt-2">Tip: Use Print on a card to print that invoice, or Print List to print this list.</p>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="tab-settings" class="tab-panel hidden grid gap-6">
+        <!-- Company Settings -->
+        <div class="glass rounded-2xl p-5 sm:p-6 shadow-soft">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-semibold text-slate-900">Company Settings</h2>
+            <span class="chip text-xs px-2.5 py-1 rounded-full">Saved locally</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="md:col-span-2">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class
