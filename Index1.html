@@ -1,0 +1,3809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Invoice Suite – Solid Print (No Blank Pages)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root { color-scheme: light; }
+    body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; }
+    .brand-gradient { background: radial-gradient(90% 120% at 10% 10%, #0ea5e9 0%, #0f172a 60%); }
+    .glass { backdrop-filter: blur(10px); background: linear-gradient(135deg, rgba(255,255,255,0.97), rgba(255,255,255,0.9)); }
+    .chip { background: rgba(2,6,23,0.06); color: #0f172a; }
+    .shadow-soft { box-shadow: 0 12px 30px rgba(2,6,23,0.15); }
+    .tab-active { background: rgba(255,255,255,0.18); color: #fff; border-color: rgba(255,255,255,0.5); }
+    .no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .table-wrapper { overflow-x: auto; }
+    .screen-paper { background: #fff; border: 1px solid #e5e7eb; border-radius: 16px; }
+
+    /* Print templates are not used directly for window.print; we clone their HTML into a new window */
+    #printA4Root, #printListRoot { display: none; }
+
+    /* Pretty A4 styles when shown in preview container */
+    .paper-a4 { width: 794px; margin: 0 auto; padding: 32px; background: #fff; color: #000; border: 1px solid #000; box-sizing: border-box; }
+    .p-tag { display:inline-block; padding:2px 8px; border:1px solid #000; font-size:12px; border-radius:999px; }
+    .p-zebra tbody tr:nth-child(odd) td { background:#fafafa; }
+    .tight th, .tight td { padding-top: 6px; padding-bottom: 6px; }
+
+    /* Preview modal */
+    #previewModalBackdrop { background: rgba(2,6,23,0.64); }
+
+    /* Searchable dropdown styles */
+    .dd-item { padding: 8px 10px; cursor: pointer; }
+    .dd-item:hover, .dd-item.active { background: #f1f5f9; }
+  </style>
+</head>
+<body class="min-h-screen brand-gradient">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+    <!-- Header -->
+    <header class="flex items-center justify-between gap-4 mb-6">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-white/20 grid place-items-center text-white text-xl font-bold">₹</div>
+        <div>
+          <h1 class="text-white text-2xl sm:text-3xl font-bold">Invoice Suite</h1>
+          <p class="text-white/80 text-sm">Sale Invoice • Saved • Settings</p>
+        </div>
+      </div>
+      <div></div>
+    </header>
+
+    <!-- Tabs -->
+    <nav class="mb-6">
+      <div class="flex flex-wrap gap-2">
+        <button data-tab="tab-master" class="tab-btn px-4 py-2 rounded-xl border border-white/30 text-white/90 hover:bg-white/10">Master</button>
+        <button data-tab="tab-invoice" class="tab-btn px-4 py-2 rounded-xl border border-white/30 text-white/90 hover:bg-white/10">Sale Invoice</button>
+        <button data-tab="tab-saved" class="tab-btn px-4 py-2 rounded-xl border border-white/30 text-white/90 hover:bg-white/10">Saved Invoices</button>
+        <button data-tab="tab-settings" class="tab-btn px-4 py-2 rounded-xl border border-white/30 text-white/90 hover:bg-white/10">Settings</button>
+      </div>
+    </nav>
+
+    <div class="space-y-6">
+      <!-- MASTER -->
+      <section id="tab-master" class="tab-panel grid gap-6">
+        <div class="glass rounded-2xl p-4 sm:p-5 lg:p-6 shadow-soft">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+            <div>
+              <h2 class="text-lg font-semibold text-slate-900">Master</h2>
+              <p class="text-slate-500 text-sm">Manage Parties and Items</p>
+            </div>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <label class="text-slate-700 text-sm font-medium">Select page</label>
+              <select id="masterSelect" class="w-full sm:w-auto rounded-lg border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-300">
+                <option value="party">Party Master</option>
+                <option value="item">Item Master</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Party Master -->
+        <div id="page-party" class="grid gap-6">
+          <div class="glass rounded-2xl p-4 sm:p-5 lg:p-6 shadow-soft">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 flex-1">
+                <span class="chip text-xs px-2.5 py-1 rounded-full whitespace-nowrap">Party Master</span>
+                <input id="partySearch" class="w-full sm:w-48 lg:w-72 rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-300" placeholder="Search party..." />
+              </div>
+              <button id="addPartyBtn" class="w-full sm:w-auto px-4 py-2 rounded-lg bg-slate-900 hover:bg-black text-white transition font-medium">Create Party</button>
+            </div>
+            <div class="overflow-x-auto -mx-4 sm:mx-0">
+              <div class="inline-block min-w-full align-middle">
+                <table class="min-w-full text-sm">
+                  <thead>
+                    <tr class="text-left text-slate-600 border-b border-slate-200">
+                      <th class="py-3 px-2 sm:px-4 font-medium">Name</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium hidden sm:table-cell">GSTIN</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium hidden md:table-cell">State</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium hidden lg:table-cell">Phone</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="partyTable" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Item Master -->
+        <div id="page-item" class="grid gap-6 hidden">
+          <div class="glass rounded-2xl p-4 sm:p-5 lg:p-6 shadow-soft">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 flex-1">
+                <span class="chip text-xs px-2.5 py-1 rounded-full whitespace-nowrap">Item Master</span>
+                <input id="itemSearch" class="w-full sm:w-48 lg:w-72 rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-300" placeholder="Search item..." />
+              </div>
+              <button id="addItemBtn" class="w-full sm:w-auto px-4 py-2 rounded-lg bg-slate-900 hover:bg-black text-white transition font-medium">Create Item</button>
+            </div>
+            <div class="overflow-x-auto -mx-4 sm:mx-0">
+              <div class="inline-block min-w-full align-middle">
+                <table class="min-w-full text-sm">
+                  <thead>
+                    <tr class="text-left text-slate-600 border-b border-slate-200">
+                      <th class="py-3 px-2 sm:px-4 font-medium">Item</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium text-right hidden sm:table-cell">HSN</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium text-right hidden md:table-cell">Rate</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium text-right hidden lg:table-cell">GST%</th>
+                      <th class="py-3 px-2 sm:px-4 font-medium text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="itemTable" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SALE INVOICE -->
+      <section id="tab-invoice" class="tab-panel hidden space-y-6">
+        <div class="glass rounded-2xl p-5 sm:px-6 sm:py-6 shadow-soft">
+          <!-- Controls -->
+          <div class="flex flex-col gap-4 mb-5">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+              <span class="chip text-xs px-2.5 py-1 rounded-full whitespace-nowrap">Invoice</span>
+              <div class="flex flex-col sm:flex-row gap-2 flex-1">
+                <div class="relative">
+                  <input id="invoiceNumber" class="w-full sm:w-40 rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-300" placeholder="Auto-generated" />
+                  <div id="numberingModeIndicator" class="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-blue-600 text-white text-xs grid place-items-center font-bold" title="Auto numbering enabled">A</div>
+                </div>
+                <input id="invoiceDate" type="date" class="w-full sm:w-40 rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-300" />
+              </div>
+            </div>
+            <div class="flex flex-col sm:flex-row gap-2">
+              <button id="newInvoiceBtn" class="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-900 font-medium transition">New</button>
+              <button id="saveInvoiceBtn" class="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium transition">Save</button>
+              <button id="previewBtn" class="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-black text-white font-medium transition">Preview & Print</button>
+            </div>
+          </div>
+
+          <!-- Bill To / From -->
+          <div class="grid md:grid-cols-2 gap-5 screen-paper p-4">
+            <div>
+              <h3 class="text-slate-900 font-semibold mb-2">Bill To</h3>
+              <div class="space-y-2">
+                <div class="relative" id="partySearchWrap">
+                  <input id="invoicePartySearch" class="w-full rounded-lg border border-slate-300 px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-300" placeholder="Search party & select..." autocomplete="off" />
+                  <div id="invoicePartyDropdown" class="absolute z-20 mt-1 w-full max-h-56 overflow-auto bg-white border border-slate-200 rounded-lg shadow hidden"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <input id="invoicePartyGST" class="rounded-lg border border-slate-300 px-3 py-2.5" placeholder="GSTIN" />
+                  <input id="invoicePartyPhone" class="rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Phone" />
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <input id="invoicePartyState" class="rounded-lg border border-slate-300 px-3 py-2.5" placeholder="State (e.g., MH)" />
+                  <input id="invoicePlace" class="rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Place of Supply (State Code)" />
+                </div>
+                <textarea id="invoicePartyAddress" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Address"></textarea>
+              </div>
+            </div>
+            <div class="md:text-right">
+              <h3 class="text-slate-900 font-semibold mb-2">From</h3>
+              <div id="companyDisplay" class="text-slate-900">
+                <div class="font-semibold" id="dispCompanyName">Your Company</div>
+                <div id="dispCompanyAddress">Address</div>
+                <div>State: <span id="dispCompanyState">-</span></div>
+                <div>GSTIN: <span id="dispCompanyGSTIN">-</span></div>
+                <div>Phone: <span id="dispCompanyPhone">-</span></div>
+                <div>Email: <span id="dispCompanyEmail">-</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Items -->
+          <div class="overflow-x-auto -mx-4 sm:mx-0 mt-5">
+            <div class="inline-block min-w-full align-middle">
+              <table class="min-w-full text-sm screen-paper">
+                <thead>
+                  <tr class="text-left text-slate-600 border-b border-slate-200">
+                    <th class="py-3 px-2 sm:px-4 font-medium">#</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium">Item</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium text-right hidden sm:table-cell">HSN</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium text-right">Qty</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium text-right">Rate</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium text-right hidden md:table-cell">GST%</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium text-right">Amount</th>
+                    <th class="py-3 px-2 sm:px-4 font-medium text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="invoiceItems" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="mt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <button id="addRowBtn" class="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-slate-900 hover:bg-black text-white font-medium transition">Add Row</button>
+            <div class="relative flex-1 sm:max-w-xs">
+              <input id="invoiceItemSearch" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Search & add item from ledger..." autocomplete="off">
+              <div id="invoiceItemDropdown" class="absolute z-20 mt-1 w-full max-h-56 overflow-auto bg-white border border-slate-200 rounded-lg shadow hidden"></div>
+            </div>
+          </div>
+
+          <!-- Totals -->
+          <div class="grid md:grid-cols-2 gap-5 mt-6">
+            <div class="space-y-3">
+              <div class="grid grid-cols-2 gap-3">
+                <input id="invoiceNotes" class="col-span-2 rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Notes (optional)" />
+                <div>
+                  <label class="block text-sm text-slate-700 mb-1 flex items-center gap-2">
+                    Round Off 
+                    <span id="autoRoundIndicator" class="text-xs px-2 py-0.5 bg-green-100 text-green-700 rounded-full hidden">🔄 Auto</span>
+                  </label>
+                  <div class="flex gap-2">
+                    <input id="roundOff" type="number" step="0.01" class="flex-1 rounded-lg border border-slate-300 px-3 py-2.5" placeholder="0.00" />
+                    <button id="resetAutoRound" class="px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition hidden" title="Reset to auto-rounding">🔄</button>
+                  </div>
+                  <div class="text-xs text-slate-500 mt-1" id="roundOffHint">Manual entry (auto-rounding disabled)</div>
+                </div>
+                <div>
+                  <label class="block text-sm text-slate-700 mb-1">Extra Charges</label>
+                  <input id="extraCharges" type="number" step="0.01" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="0.00" />
+                </div>
+              </div>
+              <div class="screen-paper p-3">
+                <div class="text-slate-700 text-sm mb-2">Tax Type (auto): <span id="taxTypeLabel" class="font-medium text-slate-900">-</span></div>
+                <div class="grid grid-cols-3 gap-2 text-sm">
+                  <div class="border border-slate-200 rounded-lg p-2">
+                    <div class="text-slate-600">CGST</div>
+                    <div id="cgstTotal" class="font-medium">₹0.00</div>
+                  </div>
+                  <div class="border border-slate-200 rounded-lg p-2">
+                    <div class="text-slate-600">SGST</div>
+                    <div id="sgstTotal" class="font-medium">₹0.00</div>
+                  </div>
+                  <div class="border border-slate-200 rounded-lg p-2">
+                    <div class="text-slate-600">IGST</div>
+                    <div id="igstTotal" class="font-medium">₹0.00</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="screen-paper p-4">
+              <div class="flex justify-between py-1">
+                <span class="text-slate-700">Sub Total</span>
+                <span id="subTotal" class="font-medium">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1">
+                <span class="text-slate-700">GST</span>
+                <span id="gstTotal" class="font-medium">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-1">
+                <span class="text-slate-700">Extra Charges</span>
+                <span id="extraTotal" class="font-medium">₹0.00</span>
+              </div>
+              <div class="flex justify-between py-2 mt-2 border-t border-slate-200">
+                <span class="text-slate-900 font-semibold">Grand Total</span>
+                <span id="grandTotal" class="text-slate-900 font-semibold">₹0.00</span>
+              </div>
+              <div class="text-right text-xs text-slate-500 mt-1">
+                Amount in words: <span id="amountWords">Zero Rupees Only</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SAVED -->
+      <section id="tab-saved" class="tab-panel hidden space-y-6">
+        <div class="glass rounded-2xl p-5 sm:px-6 sm:py-6 shadow-soft">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+            <h2 class="text-lg font-semibold text-slate-900">Saved Invoices (Local)</h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <!-- Searchable Party Filter -->
+              <div class="relative">
+                <input id="savedPartyInput" class="rounded-lg border border-slate-300 px-3 py-2.5 min-w-[200px]" placeholder="All Parties (type to search)" autocomplete="off" />
+                <div id="savedPartyDropdown" class="absolute z-30 mt-1 w-full max-h-56 overflow-auto bg-white border border-slate-200 rounded-lg shadow hidden"></div>
+                <!-- Hidden value holder for current selection -->
+                <input type="hidden" id="savedPartyFilter" value="">
+              </div>
+              <input id="savedFrom" type="date" class="rounded-lg border border-slate-300 px-3 py-2.5" />
+              <input id="savedTo" type="date" class="rounded-lg border border-slate-300 px-3 py-2.5" />
+              <input id="savedSearch" class="rounded-lg border border-slate-300 px-3 py-2.5 w-32" placeholder="Search no..." />
+              <button id="printListBtn" class="px-3 py-2 rounded-lg bg-slate-900 hover:bg-black text-white transition">Print List</button>
+            </div>
+          </div>
+          <div id="savedInvoicesGrid" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <!-- Cards will be populated here -->
+          </div>
+          <p class="text-xs text-slate-500 mt-2">Tip: Use Print on a card to print that invoice, or Print List to print this list.</p>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="tab-settings" class="tab-panel hidden grid gap-6">
+        <!-- Company Settings -->
+        <div class="glass rounded-2xl p-5 sm:p-6 shadow-soft">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-semibold text-slate-900">Company Settings</h2>
+            <span class="chip text-xs px-2.5 py-1 rounded-full">Saved locally</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div class="md:col-span-2">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                  <label class="block text-sm text-slate-700 mb-1">Company Name</label>
+                  <input id="companyName" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="ABC Traders Pvt Ltd" />
+                </div>
+                <div>
+                  <label class="block text-sm text-slate-700 mb-1">GSTIN</label>
+                  <input id="companyGSTIN" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="27ABCDE1234F1Z5" />
+                </div>
+                <div>
+                  <label class="block text-sm text-slate-700 mb-1">State (Code)</label>
+                  <input id="companyState" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="MH / KA / DL" />
+                </div>
+                <div>
+                  <label class="block text-sm text-slate-700 mb-1">Phone</label>
+                  <input id="companyPhone" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="+91 98765 43210" />
+                </div>
+                <div>
+                  <label class="block text-sm text-slate-700 mb-1">Email</label>
+                  <input id="companyEmail" type="email" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="hello@abctraders.com" />
+                </div>
+                <div class="sm:col-span-3">
+                  <label class="block text-sm text-slate-700 mb-1">Address</label>
+                  <textarea id="companyAddress" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Street, City, State - PIN"></textarea>
+                </div>
+              </div>
+
+              <!-- Auto-Rounding Settings Section -->
+              <div class="mt-6 border-t border-slate-200 pt-6">
+                <h3 class="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                  <span>🔄</span> Auto-Rounding Settings
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div class="flex items-center gap-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                    <input type="checkbox" id="autoRoundingEnabled" class="w-4 h-4 text-blue-600 rounded focus:ring-2 focus:ring-blue-300">
+                    <div class="flex-1">
+                      <label for="autoRoundingEnabled" class="font-medium text-slate-900 cursor-pointer">Enable Auto-Rounding</label>
+                      <div class="text-xs text-slate-600 mt-1">Automatically round grand total to nearest rupee</div>
+                    </div>
+                  </div>
+                  <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                    <div class="font-medium text-slate-900 text-sm mb-2">📐 Rounding Rules:</div>
+                    <div class="text-xs text-slate-600 space-y-1">
+                      <div>• ₹1234.49 → ₹1234 (rounds down)</div>
+                      <div>• ₹1234.50 → ₹1235 (rounds up)</div>
+                      <div>• ₹1234.75 → ₹1235 (rounds up)</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
+                  <div class="text-sm text-green-800">
+                    <strong>💡 How it works:</strong> When enabled, the system automatically calculates round-off amount to make grand total a whole number. You can still manually adjust if needed.
+                  </div>
+                </div>
+              </div>
+
+              <!-- Invoice Numbering Settings Section -->
+              <div class="mt-6 border-t border-slate-200 pt-6">
+                <h3 class="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                  <span>🔢</span> Invoice Numbering Settings
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div class="flex items-center gap-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                    <input type="radio" id="autoNumbering" name="numberingMode" value="auto" class="w-4 h-4 text-blue-600 focus:ring-2 focus:ring-blue-300">
+                    <div class="flex-1">
+                      <label for="autoNumbering" class="font-medium text-slate-900 cursor-pointer">Auto Numbering</label>
+                      <div class="text-xs text-slate-600 mt-1">Automatically generate sequential invoice numbers</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-3 p-3 bg-orange-50 border border-orange-200 rounded-lg">
+                    <input type="radio" id="manualNumbering" name="numberingMode" value="manual" class="w-4 h-4 text-orange-600 focus:ring-2 focus:ring-orange-300">
+                    <div class="flex-1">
+                      <label for="manualNumbering" class="font-medium text-slate-900 cursor-pointer">Manual Numbering</label>
+                      <div class="text-xs text-slate-600 mt-1">Enter invoice numbers manually each time</div>
+                    </div>
+                  </div>
+                </div>
+                
+                <div id="autoNumberingSettings" class="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg">
+                  <div class="font-medium text-slate-900 mb-3">📋 Auto Numbering Configuration:</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label class="block text-sm text-slate-700 mb-1">Prefix</label>
+                      <input id="invoicePrefix" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="AP / JSL / INV" maxlength="10" />
+                      <div class="text-xs text-slate-500 mt-1">e.g., AP, JSL, INV</div>
+                    </div>
+                    <div>
+                      <label class="block text-sm text-slate-700 mb-1">Starting Number</label>
+                      <input id="startingNumber" type="number" min="1" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="1" />
+                      <div class="text-xs text-slate-500 mt-1">Next invoice number</div>
+                    </div>
+                    <div>
+                      <label class="block text-sm text-slate-700 mb-1">Number Length</label>
+                      <select id="numberLength" class="w-full rounded-lg border border-slate-300 px-3 py-2.5">
+                        <option value="3">3 digits (001)</option>
+                        <option value="4">4 digits (0001)</option>
+                        <option value="5">5 digits (00001)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
+                    <div class="text-sm text-green-800">
+                      <strong>📄 Preview:</strong> <span id="invoicePreview" class="font-mono font-bold">AP001</span>
+                    </div>
+                    <div class="text-xs text-green-700 mt-1">Next invoice will be: <span id="nextInvoicePreview" class="font-mono font-medium">AP002</span></div>
+                  </div>
+                </div>
+                
+                <div id="manualNumberingSettings" class="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg hidden">
+                  <div class="font-medium text-slate-900 mb-2">✏️ Manual Numbering Mode</div>
+                  <div class="text-sm text-slate-600 space-y-1">
+                    <div>• You'll enter invoice numbers manually for each invoice</div>
+                    <div>• No automatic generation or validation</div>
+                    <div>• Full control over numbering format</div>
+                    <div>• Useful for custom numbering schemes</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Bank Details Section -->
+              <div class="mt-6 border-t border-slate-200 pt-6">
+                <h3 class="text-lg font-semibold text-slate-900 mb-4 flex items-center gap-2">
+                  <span>🏦</span> Bank Details for Invoice
+                </h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-sm text-slate-700 mb-1">Bank Name</label>
+                    <input id="companyBankName" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="State Bank of India" />
+                  </div>
+                  <div>
+                    <label class="block text-sm text-slate-700 mb-1">Account Number</label>
+                    <input id="companyAccountNo" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="1234567890" />
+                  </div>
+                  <div>
+                    <label class="block text-sm text-slate-700 mb-1">IFSC Code</label>
+                    <input id="companyIFSC" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="SBIN0001234" />
+                  </div>
+                  <div>
+                    <label class="block text-sm text-slate-700 mb-1">Branch</label>
+                    <input id="companyBranch" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Main Branch" />
+                  </div>
+                </div>
+                <div class="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                  <div class="text-sm text-blue-800">
+                    <strong>💡 Note:</strong> These bank details will automatically appear in the "Notes & Bank Details" section of all printed invoices.
+                  </div>
+                </div>
+              </div>
+              <div class="mt-4">
+                <button id="saveCompany" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-black text-white transition">Save Settings</button>
+                <button id="resetCompany" class="px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-900 transition ml-2">Reset</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Google Sheets Database -->
+        <div class="glass rounded-2xl p-5 sm:p-6 shadow-soft">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-lg font-semibold text-slate-900">🌐 Google Sheets Database</h2>
+              <p class="text-slate-500 text-sm">Real-time multi-device sync with Google Sheets</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <div id="syncStatus" class="chip text-xs px-2.5 py-1 rounded-full bg-gray-100">Not Connected</div>
+              <div id="lastSyncTime" class="text-xs text-slate-500">Never synced</div>
+              <div id="liveIndicator" class="hidden flex items-center gap-1 text-xs text-green-600">
+                <div class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                <span>Live</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Connection Setup -->
+          <div id="googleSheetsSetup" class="space-y-4">
+            <div class="screen-paper p-4">
+              <div class="flex items-center gap-2 mb-3">
+                <span class="text-xl">🔗</span>
+                <h3 class="font-semibold text-slate-900">Setup Google Sheets Integration</h3>
+              </div>
+              
+              <div class="space-y-3">
+                <div>
+                  <label class="block text-sm text-slate-700 mb-1">Google Apps Script Web App URL</label>
+                  <input id="googleScriptUrl" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="https://script.google.com/macros/s/YOUR_SCRIPT_ID/exec" />
+                  <div class="text-xs text-slate-500 mt-1">
+                    📋 <strong>Setup Instructions:</strong> 
+                    <a href="#" id="showSetupInstructions" class="text-blue-600 hover:underline">Click here for complete setup guide</a>
+                  </div>
+                </div>
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button id="testConnection" class="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition flex items-center justify-center gap-2">
+                    <span>🔍</span> Test Connection
+                  </button>
+                  <button id="connectGoogleSheets" class="px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center justify-center gap-2">
+                    <span>✅</span> Connect & Sync
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sync Controls -->
+            <div id="syncControls" class="screen-paper p-4 hidden">
+              <div class="flex items-center gap-2 mb-3">
+                <span class="text-xl">⚡</span>
+                <h3 class="font-semibold text-slate-900">Sync Controls</h3>
+              </div>
+              
+              <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <button id="syncToCloud" class="px-4 py-2.5 rounded-lg bg-green-600 hover:bg-green-700 text-white transition flex items-center justify-center gap-2">
+                  <span>☁️</span> Push to Cloud
+                </button>
+                <button id="syncFromCloud" class="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition flex items-center justify-center gap-2">
+                  <span>📥</span> Pull from Cloud
+                </button>
+                <button id="autoSyncToggle" class="px-4 py-2.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white transition flex items-center justify-center gap-2">
+                  <span>🔄</span> <span id="autoSyncText">Enable Auto-Sync</span>
+                </button>
+                <button id="instantSyncToggle" class="px-4 py-2.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white transition flex items-center justify-center gap-2">
+                  <span>⚡</span> <span id="instantSyncText">Instant Sync ON</span>
+                </button>
+              </div>
+              
+              <div class="mt-3 p-3 bg-green-50 border border-green-200 rounded-lg">
+                <div class="text-sm text-green-800">
+                  <strong>⚡ Bidirectional Real-time Sync Features:</strong> 
+                  <div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    <div>• ⚡ 2-second real-time polling</div>
+                    <div>• 🔄 Bidirectional instant sync</div>
+                    <div>• 🗑️ Instant tombstone deletion</div>
+                    <div>• 🔧 Auto conflict resolution</div>
+                    <div>• 📱 Real-time multi-device updates</div>
+                    <div>• 🛡️ Sync loop prevention</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Sync Status -->
+            <div id="syncStatusPanel" class="screen-paper p-4 hidden">
+              <div class="flex items-center gap-2 mb-3">
+                <span class="text-xl">📊</span>
+                <h3 class="font-semibold text-slate-900">Sync Status</h3>
+              </div>
+              
+              <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="bg-slate-50 rounded-lg p-3 text-center">
+                  <div class="text-2xl font-bold text-slate-900" id="cloudInvoices">0</div>
+                  <div class="text-xs text-slate-600">Cloud Invoices</div>
+                </div>
+                <div class="bg-slate-50 rounded-lg p-3 text-center">
+                  <div class="text-2xl font-bold text-slate-900" id="cloudParties">0</div>
+                  <div class="text-xs text-slate-600">Cloud Parties</div>
+                </div>
+                <div class="bg-slate-50 rounded-lg p-3 text-center">
+                  <div class="text-2xl font-bold text-slate-900" id="cloudItems">0</div>
+                  <div class="text-xs text-slate-600">Cloud Items</div>
+                </div>
+                <div class="bg-slate-50 rounded-lg p-3 text-center">
+                  <div class="text-2xl font-bold text-green-600" id="syncHealth">100%</div>
+                  <div class="text-xs text-slate-600">Sync Health</div>
+                </div>
+              </div>
+              
+              <div class="mt-4">
+                <div class="text-sm text-slate-700 mb-2">Recent Sync Activity:</div>
+                <div id="syncLog" class="bg-slate-50 rounded-lg p-3 max-h-32 overflow-y-auto text-xs text-slate-600">
+                  <div>Waiting for sync activity...</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Data Management -->
+        <div class="glass rounded-2xl p-5 sm:p-6 shadow-soft">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-lg font-semibold text-slate-900">Data Management</h2>
+              <p class="text-slate-500 text-sm">Backup, restore, and reset your webapp data</p>
+            </div>
+            <span class="chip text-xs px-2.5 py-1 rounded-full">Local Storage</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Backup & Import -->
+            <div class="space-y-4">
+              <div class="screen-paper p-4">
+                <div class="flex items-center gap-2 mb-3">
+                  <span class="text-xl">💾</span>
+                  <h3 class="font-semibold text-slate-900">Backup & Restore</h3>
+                </div>
+                <p class="text-sm text-slate-600 mb-4">Export all your data (company, parties, items, invoices) to a backup file or restore from a previous backup.</p>
+                
+                <div class="space-y-3">
+                  <button id="exportBackup" class="w-full px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center justify-center gap-2">
+                    <span>📤</span> Export Full Backup
+                  </button>
+                  
+                  <div class="relative">
+                    <input type="file" id="importFile" accept=".json" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                    <button class="w-full px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition flex items-center justify-center gap-2">
+                      <span>📥</span> Import Backup File
+                    </button>
+                  </div>
+                  
+                  <div class="text-xs text-slate-500 bg-slate-50 p-2 rounded">
+                    <strong>💡 Tip:</strong> Regular backups help protect your data. Import will replace all current data.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Reset Options -->
+            <div class="space-y-4">
+              <div class="screen-paper p-4">
+                <div class="flex items-center gap-2 mb-3">
+                  <span class="text-xl">🗑️</span>
+                  <h3 class="font-semibold text-slate-900">Reset Options</h3>
+                </div>
+                <p class="text-sm text-slate-600 mb-4">Clear specific data or reset the entire webapp to start fresh.</p>
+                
+                <div class="space-y-3">
+                  <button id="clearInvoices" class="w-full px-4 py-2.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white transition flex items-center justify-center gap-2">
+                    <span>📄</span> Clear All Invoices
+                  </button>
+                  
+                  <button id="clearParties" class="w-full px-4 py-2.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white transition flex items-center justify-center gap-2">
+                    <span>👥</span> Clear All Parties
+                  </button>
+                  
+                  <button id="clearItems" class="w-full px-4 py-2.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white transition flex items-center justify-center gap-2">
+                    <span>📦</span> Clear All Items
+                  </button>
+                  
+                  <div class="border-t border-slate-200 pt-3 mt-4">
+                    <button id="resetEverything" class="w-full px-4 py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white transition flex items-center justify-center gap-2">
+                      <span>⚠️</span> Reset Everything
+                    </button>
+                    <div class="text-xs text-red-600 bg-red-50 p-2 rounded mt-2">
+                      <strong>⚠️ Warning:</strong> This will permanently delete ALL data including company settings, parties, items, and invoices.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Data Statistics -->
+          <div class="mt-6 grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div class="bg-slate-50 rounded-lg p-3 text-center">
+              <div class="text-2xl font-bold text-slate-900" id="statsInvoices">0</div>
+              <div class="text-xs text-slate-600">Invoices</div>
+            </div>
+            <div class="bg-slate-50 rounded-lg p-3 text-center">
+              <div class="text-2xl font-bold text-slate-900" id="statsParties">0</div>
+              <div class="text-xs text-slate-600">Parties</div>
+            </div>
+            <div class="bg-slate-50 rounded-lg p-3 text-center">
+              <div class="text-2xl font-bold text-slate-900" id="statsItems">0</div>
+              <div class="text-xs text-slate-600">Items</div>
+            </div>
+            <div class="bg-slate-50 rounded-lg p-3 text-center">
+              <div class="text-2xl font-bold text-slate-900" id="statsSize">0 KB</div>
+              <div class="text-xs text-slate-600">Data Size</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ENHANCED PRINT TEMPLATE (A4 – SINGLE INVOICE) -->
+  <div id="printA4Root">
+    <div class="paper-a4">
+      <!-- Dynamically populated by generateMultiPageInvoice() -->
+    </div>
+  </div>
+
+  <!-- PRINT TEMPLATE (A4 – SAVED LIST) -->
+  <div id="printListRoot">
+    <div class="paper-a4" style="font-family: 'Segoe UI', Roboto, Arial, sans-serif; color: #0f172a;">
+      <!-- Executive Ledger Header -->
+      <div style="border: 1.5px solid #0f172a; padding: 14px 16px; margin-bottom: 12px; background: #f8fafc;">
+        <div class="flex items-start justify-between">
+          <div class="flex-1">
+            <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #475569; margin-bottom: 2px;">Sales & Tax Register</div>
+            <div id="pl_companyName" style="font-size: 20px; font-weight: 800; line-height: 1.2; color: #0f172a; margin-bottom: 4px;">Your Company</div>
+            <div id="pl_companyAddr" style="font-size: 11px; color: #334155; line-height: 1.35; margin-bottom: 4px;">Address</div>
+            <div style="font-size: 11px; color: #1e293b;">
+              <strong>GSTIN:</strong> <span id="pl_companyGST">-</span> &nbsp;|&nbsp; <strong>State:</strong> <span id="pl_companyState">-</span> &nbsp;|&nbsp; <strong>Phone:</strong> <span id="pl_companyPhone">-</span>
+            </div>
+          </div>
+          <div class="text-right flex-shrink-0 ml-6">
+            <div style="display: inline-block; background: #0f172a; color: #ffffff; font-size: 13px; font-weight: 800; letter-spacing: 0.08em; padding: 5px 12px; margin-bottom: 8px;">INVOICE REGISTER</div>
+            <div style="font-size: 11px; color: #334155; line-height: 1.5;">
+              <div><strong>Generated On:</strong> <span id="pl_printedOn">-</span></div>
+              <div><strong>Period:</strong> <span id="pl_dateRange">All Dates</span></div>
+              <div><strong>Party Filter:</strong> <span id="pl_party">All Parties</span></div>
+              <div id="pl_searchRow" style="display: none;"><strong>Search:</strong> <span id="pl_search">-</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ledger Table -->
+      <div style="border: 1.5px solid #0f172a; overflow: hidden;">
+        <table class="w-full" style="font-size: 11px; border-collapse: collapse;">
+          <thead>
+            <tr style="background: #e2e8f0; color: #0f172a;">
+              <th style="text-align: center; padding: 7px 6px; border-bottom: 1.5px solid #0f172a; border-right: 1px solid #94a3b8; font-weight: 700; width: 6%;">Sr.</th>
+              <th style="text-align: left; padding: 7px 8px; border-bottom: 1.5px solid #0f172a; border-right: 1px solid #94a3b8; font-weight: 700; width: 15%;">Invoice No.</th>
+              <th style="text-align: center; padding: 7px 6px; border-bottom: 1.5px solid #0f172a; border-right: 1px solid #94a3b8; font-weight: 700; width: 12%;">Date</th>
+              <th style="text-align: left; padding: 7px 8px; border-bottom: 1.5px solid #0f172a; border-right: 1px solid #94a3b8; font-weight: 700; width: 29%;">Party Name</th>
+              <th style="text-align: left; padding: 7px 8px; border-bottom: 1.5px solid #0f172a; border-right: 1px solid #94a3b8; font-weight: 700; width: 16%;">GSTIN</th>
+              <th style="text-align: center; padding: 7px 6px; border-bottom: 1.5px solid #0f172a; border-right: 1px solid #94a3b8; font-weight: 700; width: 7%;">Items</th>
+              <th style="text-align: right; padding: 7px 8px; border-bottom: 1.5px solid #0f172a; font-weight: 700; width: 15%;">Amount (₹)</th>
+            </tr>
+          </thead>
+          <tbody id="pl_rows" style="background: #ffffff;"></tbody>
+          <tfoot>
+            <tr style="background: #f1f5f9; border-top: 1.5px solid #0f172a;">
+              <td colspan="6" style="text-align: right; padding: 8px 10px; font-weight: 800; font-size: 11px; color: #0f172a; border-right: 1px solid #94a3b8;">TOTAL REGISTER VALUE:</td>
+              <td style="text-align: right; padding: 8px 8px; font-weight: 800; font-size: 12px; color: #0f172a;" id="pl_totalAmount">₹0.00</td>
+            </tr>
+          </tfoot>
+        </table>
+        
+        <div style="background: #f8fafc; padding: 10px 12px; border-top: 1px solid #94a3b8;">
+          <div class="grid grid-cols-4 gap-3" style="font-size: 11px;">
+            <div class="text-center">
+              <div style="font-weight: 800; color: #0f172a; font-size: 13px;" id="pl_totalInvoices">0</div>
+              <div style="color: #475569; font-size: 10px;">Total Invoices</div>
+            </div>
+            <div class="text-center">
+              <div style="font-weight: 800; color: #0f172a; font-size: 13px;" id="pl_avgAmount">₹0.00</div>
+              <div style="color: #475569; font-size: 10px;">Average Invoice</div>
+            </div>
+            <div class="text-center">
+              <div style="font-weight: 800; color: #0f172a; font-size: 13px;" id="pl_totalItems">0</div>
+              <div style="color: #475569; font-size: 10px;">Total Line Items</div>
+            </div>
+            <div class="text-center">
+              <div style="font-weight: 800; color: #0f172a; font-size: 13px;" id="pl_total">₹0.00</div>
+              <div style="color: #475569; font-size: 10px;">Grand Total</div>
+            </div>
+          </div>
+        </div>
+        
+        <div id="pl_empty" class="p-6 text-center hidden" style="color: #64748b;">
+          <div style="font-weight: 600; font-size: 13px;">No invoices found for selected criteria</div>
+          <div style="font-size: 11px; margin-top: 2px;">Adjust your filters or date range and try again</div>
+        </div>
+      </div>
+
+      <div style="margin-top: 14px; border-top: 1px solid #94a3b8; padding-top: 10px;" class="grid grid-cols-2 gap-6 items-end">
+        <div style="font-size: 10px; line-height: 1.45; color: #475569;">
+          <div style="font-weight: 700; color: #0f172a; margin-bottom: 2px;">REPORT NOTES</div>
+          <div>1. All amounts are inclusive of applicable GST, extra charges, and round-off.</div>
+          <div>2. System generated sales register dated <span id="pl_printDate">-</span>.</div>
+        </div>
+        <div class="text-right">
+          <div style="font-size: 11px; color: #334155;">For <span id="pl_signCompany" style="font-weight: 800; color: #0f172a;">Your Company</span></div>
+          <div style="margin-top: 28px; border-top: 1px solid #0f172a; display: inline-block; padding-top: 3px; min-width: 140px; font-size: 10px; font-weight: 600; color: #334155;">Authorised Signatory</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRINT TEMPLATE (A4 – SAVED LIST) -->
+  <div id="printListRoot">
+    <div class="paper-a4">
+      <div class="border-2 border-slate-400 rounded-lg p-4 mb-4 bg-slate-50">
+        <div class="flex items-start justify-between">
+          <div class="flex-1">
+            <div id="pl_companyName" class="text-[24px] font-black leading-tight text-slate-900 mb-1">Your Company</div>
+            <div id="pl_companyAddr" class="text-[13px] text-slate-700 leading-relaxed mb-2">Address</div>
+            <div class="text-[12px] text-slate-600 space-y-0.5">
+              <div><strong>GSTIN:</strong> <span id="pl_companyGST">-</span> • <strong>State:</strong> <span id="pl_companyState">-</span></div>
+              <div><strong>Phone:</strong> <span id="pl_companyPhone">-</span> • <strong>Email:</strong> <span id="pl_companyEmail">-</span></div>
+            </div>
+          </div>
+          <div class="text-right flex-shrink-0 ml-6">
+            <div class="text-[28px] font-black tracking-wide text-slate-900 mb-2">📊 INVOICE REGISTER</div>
+            <div class="text-[12px] text-slate-600">
+              <div><strong>Generated:</strong> <span id="pl_printedOn">-</span></div>
+              <div class="mt-1 p-tag bg-slate-200"><strong>Report Type:</strong> Sales Ledger</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="border-2 border-slate-300 rounded-lg p-3 mb-4 bg-slate-50">
+        <div class="font-bold text-[14px] text-slate-900 mb-2 border-b border-slate-300 pb-1">🔍 REPORT FILTERS</div>
+        <div class="grid grid-cols-2 gap-4 text-[12px]">
+          <div><strong>Party:</strong> <span id="pl_party" class="font-medium">All Parties</span></div>
+          <div><strong>Date Range:</strong> <span id="pl_dateRange" class="font-medium">All Dates</span></div>
+        </div>
+        <div class="mt-2 text-[12px]" id="pl_searchRow" style="display: none;">
+          <strong>Search Filter:</strong> <span id="pl_search" class="font-medium">-</span>
+        </div>
+      </div>
+
+      <div class="border-2 border-slate-300 rounded-lg overflow-hidden">
+        <table class="w-full text-[11px]">
+          <thead class="bg-slate-200">
+            <tr>
+              <th class="text-center py-2.5 px-2 border-b-2 border-slate-400 font-bold w-[6%]">Sr.</th>
+              <th class="text-left py-2.5 px-3 border-b-2 border-slate-400 font-bold w-[16%]">Invoice No.</th>
+              <th class="text-center py-2.5 px-2 border-b-2 border-slate-400 font-bold w-[10%]">Date</th>
+              <th class="text-left py-2.5 px-3 border-b-2 border-slate-400 font-bold w-[28%]">Party Name</th>
+              <th class="text-left py-2.5 px-2 border-b-2 border-slate-400 font-bold w-[16%]">GSTIN</th>
+              <th class="text-center py-2.5 px-2 border-b-2 border-slate-400 font-bold w-[8%]">Items</th>
+              <th class="text-right py-2.5 px-3 border-b-2 border-slate-400 font-bold w-[16%]">Amount (₹)</th>
+            </tr>
+          </thead>
+          <tbody id="pl_rows" class="bg-white"></tbody>
+          <tfoot class="bg-slate-100">
+            <tr class="border-t-2 border-slate-400">
+              <td colspan="6" class="text-right py-2.5 px-3 font-bold text-[12px] text-slate-900">TOTAL AMOUNT:</td>
+              <td class="text-right py-2.5 px-3 font-bold text-[14px] text-slate-900 border-l border-slate-300" id="pl_totalAmount">₹0.00</td>
+            </tr>
+          </tfoot>
+        </table>
+        
+        <div class="bg-slate-50 p-3 border-t border-slate-300">
+          <div class="grid grid-cols-4 gap-3 text-[11px]">
+            <div class="text-center">
+              <div class="font-bold text-slate-900 text-[14px]" id="pl_totalInvoices">0</div>
+              <div class="text-slate-600">Total Invoices</div>
+            </div>
+            <div class="text-center">
+              <div class="font-bold text-slate-900 text-[14px]" id="pl_avgAmount">₹0.00</div>
+              <div class="text-slate-600">Average Amount</div>
+            </div>
+            <div class="text-center">
+              <div class="font-bold text-slate-900 text-[14px]" id="pl_totalItems">0</div>
+              <div class="text-slate-600">Total Items</div>
+            </div>
+            <div class="text-center">
+              <div class="font-bold text-slate-900 text-[14px]" id="pl_total">₹0.00</div>
+              <div class="text-slate-600">Grand Total</div>
+            </div>
+          </div>
+        </div>
+        
+        <div id="pl_empty" class="p-6 text-center text-[14px] text-slate-500 hidden">
+          <div class="text-[24px] mb-2">📄</div>
+          <div class="font-medium">No invoices found for selected criteria</div>
+          <div class="text-[12px] mt-1">Try adjusting your filters or date range</div>
+        </div>
+      </div>
+
+      <div class="mt-4 grid grid-cols-2 gap-6 items-end border-t-2 border-slate-300 pt-3">
+        <div class="text-[11px] leading-relaxed text-slate-600">
+          <div class="font-bold text-slate-900 mb-1">📋 REPORT NOTES</div>
+          <div>• This report shows all invoices matching the selected criteria</div>
+          <div>• Amounts include all taxes and charges as per invoice</div>
+          <div>• Generated from local database on <span id="pl_printDate">-</span></div>
+        </div>
+        <div class="text-right">
+          <div class="text-[12px] text-slate-700 mb-1">For <span id="pl_signCompany" class="font-bold text-slate-900">Your Company</span></div>
+          <div class="mt-8 border-t border-slate-400 pt-1 text-[11px] text-slate-600">Authorized Signatory</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Enhanced Preview Modal - Mobile & PC Responsive -->
+  <div id="previewModalBackdrop" class="fixed inset-0 hidden items-center justify-center z-[70] p-2 sm:p-4 bg-slate-900/80 backdrop-blur-sm">
+    <div class="w-full h-full sm:h-auto sm:max-w-7xl bg-white rounded-none sm:rounded-2xl shadow-2xl overflow-hidden border-0 sm:border border-slate-200 flex flex-col">
+      <!-- Header with enhanced controls -->
+      <div class="flex items-center justify-between px-3 sm:px-6 py-3 sm:py-4 border-b border-slate-200 bg-gradient-to-r from-slate-50 to-white flex-shrink-0">
+        <div class="flex items-center gap-2 sm:gap-3">
+          <div class="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-slate-900 grid place-items-center text-white text-xs sm:text-sm font-bold">📄</div>
+          <div>
+            <div class="font-semibold text-slate-900 text-sm sm:text-base">Invoice Preview</div>
+            <div class="text-xs text-slate-500 hidden sm:block" id="previewSubtitle">Ready to print • A4 Format</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- Zoom Controls -->
+          <div class="flex items-center gap-1 bg-slate-100 rounded-lg p-1">
+            <button id="zoomOut" class="w-6 h-6 sm:w-8 sm:h-8 rounded-md bg-white hover:bg-slate-50 grid place-items-center text-slate-600 hover:text-slate-900 transition text-sm">−</button>
+            <span id="zoomLabel" class="text-xs sm:text-sm text-slate-700 w-8 sm:w-12 text-center font-medium">100%</span>
+            <button id="zoomIn" class="w-6 h-6 sm:w-8 sm:h-8 rounded-md bg-white hover:bg-slate-50 grid place-items-center text-slate-600 hover:text-slate-900 transition text-sm">+</button>
+          </div>
+          <!-- Action Buttons -->
+          <button id="previewPrintBtn" class="px-2 sm:px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium transition flex items-center gap-1 sm:gap-2 text-xs sm:text-sm">
+            <span>🖨️</span> <span class="hidden sm:inline">Print Invoice</span><span class="sm:hidden">Print</span>
+          </button>
+          <button id="previewClose" class="w-7 h-7 sm:w-9 sm:h-9 grid place-items-center rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition">✕</button>
+        </div>
+      </div>
+      
+      <!-- Preview Area -->
+      <div class="flex-1 overflow-hidden bg-slate-50">
+        <div class="h-full bg-white overflow-hidden">
+          <div class="hidden sm:block p-4 lg:p-6 bg-gradient-to-b from-slate-50 to-white border-b border-slate-100">
+            <div class="flex items-center justify-between text-sm text-slate-600">
+              <span>📏 A4 Size (210 × 297 mm)</span>
+              <span>🎯 Print-Ready Format</span>
+            </div>
+          </div>
+          
+          <div class="h-full sm:h-auto overflow-auto bg-slate-25" style="max-height: calc(100vh - 120px); min-height: calc(100vh - 120px);" id="previewScrollContainer">
+            <div id="previewCanvas" class="p-2 sm:p-4 grid place-items-center min-h-full">
+              <!-- Filled dynamically -->
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Footer -->
+      <div class="hidden sm:block px-6 py-3 bg-slate-50 border-t border-slate-200 flex-shrink-0">
+        <div class="flex items-center justify-between text-xs text-slate-500">
+          <div class="flex items-center gap-4">
+            <span>💡 Tip: Use zoom to inspect details</span>
+            <span>🖨️ Print will match this preview exactly</span>
+          </div>
+          <div>Press ESC to close</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    ;(() => {
+      // Storage keys
+      const LS_KEYS = {
+        company: 'cc_company',
+        parties: 'cc_parties',
+        items: 'cc_items',
+        invoices: 'cc_invoices',
+        masterView: 'cc_master_view'
+      };
+
+      // Helpers
+      const el = id => document.getElementById(id);
+      const readLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+      const writeLS = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+      const uid = () => Math.random().toString(36).slice(2, 10);
+      const money = n => '₹' + (Number(n || 0).toFixed(2));
+      const num = n => { const v = parseFloat(n); return isNaN(v) ? 0 : v; };
+      const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+      const today = () => new Date().toISOString().slice(0,10);
+      const formatDateDMY = (dateStr) => {
+        if (!dateStr) return '-';
+        const clean = String(dateStr).trim().slice(0, 10);
+        const parts = clean.split('-');
+        if (parts.length === 3 && parts[0].length === 4) {
+          return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        }
+        return clean;
+      };
+      const escapeHtml = (s='') => String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+      const setText = (id, val) => { const n = el(id); if (n) n.textContent = val; };
+
+      // Indian States with codes
+      const indianStates = [
+        { code: 'AP', name: 'Andhra Pradesh' },
+        { code: 'AR', name: 'Arunachal Pradesh' },
+        { code: 'AS', name: 'Assam' },
+        { code: 'BR', name: 'Bihar' },
+        { code: 'CG', name: 'Chhattisgarh' },
+        { code: 'GA', name: 'Goa' },
+        { code: 'GJ', name: 'Gujarat' },
+        { code: 'HR', name: 'Haryana' },
+        { code: 'HP', name: 'Himachal Pradesh' },
+        { code: 'JK', name: 'Jammu and Kashmir' },
+        { code: 'JH', name: 'Jharkhand' },
+        { code: 'KA', name: 'Karnataka' },
+        { code: 'KL', name: 'Kerala' },
+        { code: 'MP', name: 'Madhya Pradesh' },
+        { code: 'MH', name: 'Maharashtra' },
+        { code: 'MN', name: 'Manipur' },
+        { code: 'ML', name: 'Meghalaya' },
+        { code: 'MZ', name: 'Mizoram' },
+        { code: 'NL', name: 'Nagaland' },
+        { code: 'OR', name: 'Odisha' },
+        { code: 'PB', name: 'Punjab' },
+        { code: 'RJ', name: 'Rajasthan' },
+        { code: 'SK', name: 'Sikkim' },
+        { code: 'TN', name: 'Tamil Nadu' },
+        { code: 'TS', name: 'Telangana' },
+        { code: 'TR', name: 'Tripura' },
+        { code: 'UP', name: 'Uttar Pradesh' },
+        { code: 'UK', name: 'Uttarakhand' },
+        { code: 'WB', name: 'West Bengal' },
+        { code: 'AN', name: 'Andaman and Nicobar Islands' },
+        { code: 'CH', name: 'Chandigarh' },
+        { code: 'DH', name: 'Dadra and Nagar Haveli' },
+        { code: 'DD', name: 'Daman and Diu' },
+        { code: 'DL', name: 'Delhi' },
+        { code: 'LD', name: 'Lakshadweep' },
+        { code: 'PY', name: 'Puducherry' }
+      ];
+
+      // State
+      let company = readLS(LS_KEYS.company, {
+        name: 'Your Company',
+        gstin: '',
+        address: '',
+        phone: '',
+        email: '',
+        state: '',
+        bankName: '',
+        accountNo: '',
+        ifsc: '',
+        branch: '',
+        autoRounding: true,
+        numberingMode: 'auto',
+        invoicePrefix: 'INV',
+        startingNumber: 1,
+        numberLength: 4
+      });
+
+      let parties = readLS(LS_KEYS.parties, []);
+      let items = readLS(LS_KEYS.items, []);
+      let invoices = readLS(LS_KEYS.invoices, []);
+
+      let invoice = createBlankInvoice();
+      let isManualRoundEdit = false;
+
+      // Update invoice number field state based on numbering mode (Outer scope so renderInvoiceAll can call it)
+      function updateInvoiceNumberField(){
+        const invoiceNumberField = el('invoiceNumber');
+        const indicator = el('numberingModeIndicator');
+        if (!invoiceNumberField) return;
+
+        const isManual = company.numberingMode === 'manual';
+        invoiceNumberField.readOnly = !isManual;
+        invoiceNumberField.placeholder = isManual ? 'Enter invoice number...' : 'Auto-generated';
+
+        if (isManual) {
+          invoiceNumberField.classList.remove('bg-slate-100');
+          invoiceNumberField.classList.add('bg-white');
+        } else {
+          invoiceNumberField.classList.remove('bg-white');
+          invoiceNumberField.classList.add('bg-slate-100');
+        }
+
+        if (indicator) {
+          indicator.textContent = isManual ? 'M' : 'A';
+          indicator.title = isManual ? 'Manual numbering enabled' : 'Auto numbering enabled';
+          indicator.classList.remove('bg-blue-600', 'bg-orange-600');
+          indicator.classList.add(isManual ? 'bg-orange-600' : 'bg-blue-600');
+        }
+
+        if (!isManual && !invoice.number) {
+          invoice.number = generateInvoiceNumber();
+          invoiceNumberField.value = invoice.number;
+          syncPrintMeta();
+        }
+      }
+
+      // Init
+      document.addEventListener('DOMContentLoaded', () => {
+        setupTabs();
+        setupMasterPages();
+        
+        renderPartyLedger();
+        renderItemLedger();
+        renderCompanyDisplay();
+        renderInvoiceMeta();
+        renderInvoiceItems();
+        recalcTotals();
+        renderSavedFilters();
+        renderSavedInline();
+        updateDataStats();
+        updateInvoiceNumberField();
+
+        // Initialize settings
+        bindSettingsUI();
+        bindDataManagement();
+        
+        // Initialize Google Sheets sync
+        initGoogleSheetsSync();
+        
+        if (googleSheetsConfig.connected && googleSheetsConfig.url) {
+          updateSyncStatus('Connected ✅', 'bg-green-100 text-green-800');
+          addSyncLog('📡 Google Sheets connection restored from previous session');
+          
+          if (el('syncControls')) el('syncControls').classList.remove('hidden');
+          if (el('syncStatusPanel')) el('syncStatusPanel').classList.remove('hidden');
+          
+          updateSyncButtonStates();
+          
+          if (googleSheetsConfig.instantSync) {
+            startInstantSync();
+            addSyncLog('⚡ Real-time sync activated');
+          } else if (googleSheetsConfig.autoSync) {
+            startAutoSync();
+            addSyncLog('🔄 Auto-sync activated');
+          }
+        } else {
+          updateSyncStatus('Not Connected', 'bg-gray-100');
+          addSyncLog('💡 Connect to Google Sheets in Settings for cloud sync');
+        }
+
+        // Master actions
+        el('addPartyBtn').addEventListener('click', () => openPartyModal());
+        el('partySearch').addEventListener('input', renderPartyLedger);
+        el('addItemBtn').addEventListener('click', () => openItemModal());
+        el('itemSearch').addEventListener('input', renderItemLedger);
+
+        // Invoice Actions
+        el('addRowBtn').addEventListener('click', addInvoiceRow);
+        el('newInvoiceBtn').addEventListener('click', () => { 
+          invoice = createBlankInvoice(); 
+          isManualRoundEdit = false;
+          renderInvoiceAll(); 
+        });
+        el('saveInvoiceBtn').addEventListener('click', saveInvoice);
+        el('previewBtn').addEventListener('click', openPrintPreview);
+
+        // Invoice number & date inputs
+        el('invoiceNumber').addEventListener('input', e => { 
+          invoice.number = e.target.value; 
+          syncPrintMeta(); 
+        });
+        el('invoiceDate').addEventListener('change', e => { 
+          invoice.date = e.target.value; 
+          syncPrintMeta(); 
+        });
+
+        // Party search (invoice)
+        setupSearchDropdown({
+          input: el('invoicePartySearch'),
+          dropdown: el('invoicePartyDropdown'),
+          listFn: (q) => parties.filter(p => [p.name,p.gstin,p.phone,p.state,(p.address||'')].join(' ').toLowerCase().includes((q||'').toLowerCase())),
+          renderItem: p => `
+            <div class="dd-item" data-id="${p.id}">
+              <div class="font-medium">${escapeHtml(p.name)}</div>
+              <div class="text-xs text-slate-500">${escapeHtml(p.gstin || '-')} • ${escapeHtml(p.state || '-')}</div>
+            </div>`,
+          onSelect: (id) => {
+            const p = parties.find(x => x.id === id);
+            if (p) {
+              invoice.party = { ...p };
+              const stateCode = (p.state || company.state || '').toUpperCase();
+              const stateObj = indianStates.find(s => s.code.toUpperCase() === stateCode);
+              invoice.place = stateObj ? `${stateObj.code} - ${stateObj.name}` : stateCode;
+              renderPartyDetails();
+              recalcTotals();
+              syncPrintAll();
+              toast('✅ Place of Supply auto-filled: ' + invoice.place);
+            }
+          }
+        });
+
+        // Allow typing custom party name directly in Bill To search box if not in master
+        el('invoicePartySearch').addEventListener('input', e => {
+          invoice.party.name = e.target.value;
+          syncPrintMeta();
+        });
+
+        // Bill-to edits
+        el('invoicePartyGST').addEventListener('input', e => { invoice.party.gstin = e.target.value; syncPrintMeta(); });
+        el('invoicePartyPhone').addEventListener('input', e => { invoice.party.phone = e.target.value; syncPrintMeta(); });
+        el('invoicePartyAddress').addEventListener('input', e => { invoice.party.address = e.target.value; syncPrintMeta(); });
+        el('invoicePartyState').addEventListener('input', e => {
+          invoice.party.state = e.target.value.toUpperCase().trim();
+          const stateCode = invoice.party.state || company.state || '';
+          const stateObj = indianStates.find(s => s.code.toUpperCase() === stateCode.toUpperCase());
+          invoice.place = stateObj ? `${stateObj.code} - ${stateObj.name}` : stateCode;
+          el('invoicePlace').value = invoice.place;
+          recalcTotals(); syncPrintMeta();
+        });
+        el('invoicePlace').addEventListener('input', e => { invoice.place = e.target.value.toUpperCase().trim(); recalcTotals(); syncPrintMeta(); });
+        el('invoiceNotes').addEventListener('input', e => { invoice.notes = e.target.value; syncPrintMeta(); });
+        el('roundOff').addEventListener('input', () => { 
+          isManualRoundEdit = true;
+          recalcTotals(); 
+          syncPrintTotals(); 
+        });
+        el('roundOff').addEventListener('focus', () => {
+          isManualRoundEdit = true;
+        });
+        el('extraCharges').addEventListener('input', () => { 
+          isManualRoundEdit = false;
+          recalcTotals(); 
+          syncPrintTotals(); 
+        });
+        
+        // Reset auto-rounding button
+        el('resetAutoRound').addEventListener('click', () => {
+          isManualRoundEdit = false;
+          recalcTotals();
+          syncPrintTotals();
+          toast('🔄 Auto-rounding re-enabled');
+        });
+
+        // Saved filters
+        el('savedFrom').addEventListener('change', renderSavedInline);
+        el('savedTo').addEventListener('change', renderSavedInline);
+        el('savedSearch').addEventListener('input', renderSavedInline);
+        el('printListBtn').addEventListener('click', handlePrintList);
+
+        // Searchable "All Parties" for Saved
+        setupSavedPartyFilter();
+
+        // Item search (invoice)
+        setupSearchDropdown({
+          input: el('invoiceItemSearch'),
+          dropdown: el('invoiceItemDropdown'),
+          listFn: (q) => items.filter(it => [it.name,it.hsn,it.rate,it.gst].join(' ').toLowerCase().includes((q||'').toLowerCase())),
+          renderItem: it => `
+            <div class="dd-item" data-id="${it.id}">
+              <div class="font-medium">${escapeHtml(it.name)}</div>
+              <div class="text-xs text-slate-500">HSN: ${escapeHtml(it.hsn || '-')} • Rate: ${money(it.rate)} • GST: ${Number(it.gst || 0)}%</div>
+            </div>`,
+          onSelect: (id) => {
+            const it = items.find(x => x.id === id);
+            if (it) {
+              addInvoiceItemFromLedger(it);
+              el('invoiceItemSearch').value = '';
+            }
+          }
+        });
+      });
+
+      // Tabs
+      function setupTabs(){
+        const buttons = Array.from(document.querySelectorAll('.tab-btn'));
+        const panels = Array.from(document.querySelectorAll('.tab-panel'));
+        const show = (id) => {
+          panels.forEach(p => p.classList.add('hidden'));
+          buttons.forEach(b => b.classList.remove('tab-active'));
+          const btn = buttons.find(b => b.dataset.tab === id);
+          const panel = document.getElementById(id);
+          if (btn) btn.classList.add('tab-active');
+          if (panel) panel.classList.remove('hidden');
+        };
+        buttons.forEach(b => b.addEventListener('click', () => show(b.dataset.tab)));
+        show('tab-master');
+      }
+
+      // Master sub-pages
+      function setupMasterPages(){
+        const sel = el('masterSelect');
+        const last = readLS(LS_KEYS.masterView, 'party');
+        sel.value = last;
+        switchMasterPage(last);
+        sel.addEventListener('change', (e) => {
+          const v = e.target.value;
+          switchMasterPage(v);
+          writeLS(LS_KEYS.masterView, v);
+        });
+      }
+      function switchMasterPage(view){
+        el('page-party').classList.toggle('hidden', view !== 'party');
+        el('page-item').classList.toggle('hidden', view !== 'item');
+      }
+
+      // Settings UI
+      function bindSettingsUI(){
+        el('companyName').value = company.name || '';
+        el('companyGSTIN').value = company.gstin || '';
+        el('companyAddress').value = company.address || '';
+        el('companyPhone').value = company.phone || '';
+        el('companyEmail').value = company.email || '';
+        el('companyState').value = company.state || '';
+        el('companyBankName').value = company.bankName || '';
+        el('companyAccountNo').value = company.accountNo || '';
+        el('companyIFSC').value = company.ifsc || '';
+        el('companyBranch').value = company.branch || '';
+        el('autoRoundingEnabled').checked = company.autoRounding !== false;
+        
+        const isAuto = (company.numberingMode || 'auto') === 'auto';
+        el('autoNumbering').checked = isAuto;
+        el('manualNumbering').checked = !isAuto;
+        el('invoicePrefix').value = company.invoicePrefix || 'INV';
+        el('startingNumber').value = company.startingNumber || 1;
+        el('numberLength').value = company.numberLength || 4;
+        
+        toggleNumberingSettings();
+        updateInvoicePreview();
+
+        el('autoNumbering').addEventListener('change', toggleNumberingSettings);
+        el('manualNumbering').addEventListener('change', toggleNumberingSettings);
+        el('invoicePrefix').addEventListener('input', updateInvoicePreview);
+        el('startingNumber').addEventListener('input', updateInvoicePreview);
+        el('numberLength').addEventListener('change', updateInvoicePreview);
+
+        el('saveCompany').addEventListener('click', () => {
+          company = {
+            name: el('companyName').value.trim(),
+            gstin: el('companyGSTIN').value.trim(),
+            address: el('companyAddress').value.trim(),
+            phone: el('companyPhone').value.trim(),
+            email: el('companyEmail').value.trim(),
+            state: el('companyState').value.trim().toUpperCase(),
+            bankName: el('companyBankName').value.trim(),
+            accountNo: el('companyAccountNo').value.trim(),
+            ifsc: el('companyIFSC').value.trim(),
+            branch: el('companyBranch').value.trim(),
+            autoRounding: el('autoRoundingEnabled').checked,
+            numberingMode: el('autoNumbering').checked ? 'auto' : 'manual',
+            invoicePrefix: el('invoicePrefix').value.trim().toUpperCase() || 'INV',
+            startingNumber: parseInt(el('startingNumber').value) || 1,
+            numberLength: parseInt(el('numberLength').value) || 4
+          };
+          writeLS(LS_KEYS.company, company);
+          renderCompanyDisplay();
+          updateInvoiceNumberField();
+          recalcTotals();
+          syncPrintMeta();
+          toast('Settings saved');
+          
+          if (googleSheetsConfig.connected && googleSheetsConfig.instantSync) {
+            queueInstantSync('update_company', company);
+          } else if (googleSheetsConfig.connected && googleSheetsConfig.autoSync) {
+            setTimeout(() => syncToCloud(), 1000);
+          }
+        });
+
+        el('resetCompany').addEventListener('click', () => {
+          bindSettingsUI();
+          toast('Reverted unsaved changes');
+        });
+      }
+
+      // Invoice numbering helper functions
+      function toggleNumberingSettings(){
+        const isAuto = el('autoNumbering').checked;
+        el('autoNumberingSettings').classList.toggle('hidden', !isAuto);
+        el('manualNumberingSettings').classList.toggle('hidden', isAuto);
+        updateInvoicePreview();
+      }
+
+      function updateInvoicePreview(){
+        const prefix = (el('invoicePrefix').value || 'INV').trim().toUpperCase();
+        const startNum = parseInt(el('startingNumber').value) || 1;
+        const length = parseInt(el('numberLength').value) || 4;
+        
+        const currentNumber = prefix + String(startNum).padStart(length, '0');
+        const nextNumber = prefix + String(startNum + 1).padStart(length, '0');
+        
+        el('invoicePreview').textContent = currentNumber;
+        el('nextInvoicePreview').textContent = nextNumber;
+      }
+
+      function generateInvoiceNumber(){
+        if (company.numberingMode === 'manual') {
+          return '';
+        }
+        
+        const prefix = company.invoicePrefix || 'INV';
+        const length = company.numberLength || 4;
+        let maxNum = (company.startingNumber || 1) - 1;
+        
+        invoices.forEach(inv => {
+          if (inv.number && inv.number.startsWith(prefix)) {
+            const numPart = inv.number.substring(prefix.length);
+            const n = parseInt(numPart);
+            if (!isNaN(n) && n > maxNum) {
+              maxNum = n;
+            }
+          }
+        });
+        
+        const nextNum = maxNum + 1;
+        return prefix + String(nextNum).padStart(length, '0');
+      }
+
+      // Enhanced Google Sheets Sync System
+      let googleSheetsConfig = readLS('cc_google_sheets', {
+        url: '',
+        connected: false,
+        autoSync: false,
+        lastSync: null,
+        deviceId: uid(),
+        instantSync: false,
+        corsMethod: 'auto'
+      });
+      let syncInterval = null;
+      let instantSyncQueue = [];
+      let isProcessingSync = false;
+      let corsErrorCount = 0;
+
+      function initGoogleSheetsSync(){
+        if (el('googleScriptUrl')) {
+          el('googleScriptUrl').value = googleSheetsConfig.url || '';
+        }
+        
+        if (googleSheetsConfig.connected && googleSheetsConfig.url) {
+          if (el('syncControls')) el('syncControls').classList.remove('hidden');
+          if (el('syncStatusPanel')) el('syncStatusPanel').classList.remove('hidden');
+          updateSyncStatus('Connected ✅', 'bg-green-100 text-green-800');
+          if (googleSheetsConfig.lastSync && el('lastSyncTime')) {
+            el('lastSyncTime').textContent = 'Last: ' + new Date(googleSheetsConfig.lastSync).toLocaleString();
+          }
+          addSyncLog('📡 Connection restored - Use sync buttons to start syncing');
+        } else {
+          googleSheetsConfig.connected = false;
+          googleSheetsConfig.instantSync = false;
+          googleSheetsConfig.autoSync = false;
+          writeLS('cc_google_sheets', googleSheetsConfig);
+          
+          updateSyncStatus('Not Connected', 'bg-gray-100');
+          addSyncLog('💡 Connect to Google Sheets for cloud sync');
+        }
+        
+        bindGoogleSheetsEvents();
+      }
+
+      function bindGoogleSheetsEvents(){
+        const setupBtn = el('showSetupInstructions');
+        if (setupBtn) {
+          setupBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            showGoogleSheetsSetupGuide();
+          });
+        }
+
+        const testBtn = el('testConnection');
+        if (testBtn) testBtn.addEventListener('click', testGoogleSheetsConnection);
+
+        const connectBtn = el('connectGoogleSheets');
+        if (connectBtn) connectBtn.addEventListener('click', connectGoogleSheets);
+
+        const syncToBtn = el('syncToCloud');
+        if (syncToBtn) syncToBtn.addEventListener('click', () => syncToCloud());
+        
+        const syncFromBtn = el('syncFromCloud');
+        if (syncFromBtn) syncFromBtn.addEventListener('click', () => syncFromCloud());
+        
+        const autoSyncBtn = el('autoSyncToggle');
+        if (autoSyncBtn) autoSyncBtn.addEventListener('click', toggleAutoSync);
+        
+        const instantSyncBtn = el('instantSyncToggle');
+        if (instantSyncBtn) instantSyncBtn.addEventListener('click', toggleInstantSync);
+      }
+
+      function queueInstantSync(action, data) {
+        if (!googleSheetsConfig.connected || !googleSheetsConfig.instantSync) return;
+        
+        const syncItem = {
+          id: uid(),
+          action: action,
+          data: data,
+          timestamp: new Date().toISOString(),
+          deviceId: googleSheetsConfig.deviceId,
+          retryCount: 0,
+          priority: action.includes('delete') ? 1 : 2
+        };
+        
+        instantSyncQueue.push(syncItem);
+        instantSyncQueue.sort((a, b) => a.priority - b.priority);
+        processInstantSyncQueue();
+        
+        updateSyncStatus('⚡ Syncing...', 'bg-blue-100 text-blue-800');
+        addSyncLog(`🚀 Instant sync: ${action} for ${data.name || data.number || 'item'}`);
+      }
+
+      async function processInstantSyncQueue() {
+        if (isProcessingSync || instantSyncQueue.length === 0) return;
+        isProcessingSync = true;
+        
+        try {
+          const item = instantSyncQueue.shift();
+          try {
+            const result = await processInstantSyncItem(item);
+            if (result && result.success) {
+              updateSyncStatus('⚡ Live Sync Active', 'bg-green-100 text-green-800');
+              el('lastSyncTime').textContent = 'Live: ' + new Date().toLocaleTimeString();
+              addSyncLog(`✅ Instant sync: ${item.action} completed successfully`);
+              googleSheetsConfig.lastSync = new Date().toISOString();
+              writeLS('cc_google_sheets', googleSheetsConfig);
+            } else {
+              throw new Error('Sync item failed');
+            }
+          } catch (itemError) {
+            if (item.retryCount < 3) {
+              item.retryCount++;
+              instantSyncQueue.unshift(item);
+              addSyncLog(`⚠️ Retrying ${item.action} (attempt ${item.retryCount + 1})`);
+            } else {
+              addSyncLog(`❌ ${item.action} failed after 3 attempts: ${itemError.message}`);
+            }
+          }
+          
+          if (instantSyncQueue.length > 0) {
+            setTimeout(() => processInstantSyncQueue(), 200);
+          }
+        } catch (error) {
+          updateSyncStatus('Sync Error ❌', 'bg-red-100 text-red-800');
+          addSyncLog('❌ Sync processing failed: ' + error.message);
+        } finally {
+          isProcessingSync = false;
+        }
+      }
+
+      async function processInstantSyncItem(item) {
+        let response;
+        let result;
+        
+        try {
+          response = await fetch(googleSheetsConfig.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({ action: 'instant_sync', syncItem: item }),
+            mode: 'cors',
+            cache: 'no-cache',
+            credentials: 'omit'
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          result = await response.json();
+          if (!result.success) throw new Error(result.error || 'Instant sync failed');
+          return result;
+        } catch (jsonError) {
+          const formData = new FormData();
+          formData.append('data', JSON.stringify({ action: 'instant_sync', syncItem: item }));
+          response = await fetch(googleSheetsConfig.url, {
+            method: 'POST',
+            body: formData,
+            mode: 'cors',
+            cache: 'no-cache',
+            credentials: 'omit'
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          result = await response.json();
+          if (!result.success) throw new Error(result.error || 'Form sync failed');
+          return result;
+        }
+      }
+
+      function applyRemoteChanges(changes) {
+        if (!changes || changes.length === 0) return;
+        let hasChanges = false;
+        
+        changes.forEach(change => {
+          if (change.deviceId === googleSheetsConfig.deviceId) return;
+          switch (change.action) {
+            case 'create_party':
+            case 'update_party': {
+              const idx = parties.findIndex(p => p.id === change.data.id);
+              if (idx >= 0) parties[idx] = change.data;
+              else parties.unshift(change.data);
+              hasChanges = true;
+              break;
+            }
+            case 'delete_party':
+              parties = parties.filter(p => p.id !== change.data.id);
+              hasChanges = true;
+              break;
+            case 'create_item':
+            case 'update_item': {
+              const idx = items.findIndex(i => i.id === change.data.id);
+              if (idx >= 0) items[idx] = change.data;
+              else items.unshift(change.data);
+              hasChanges = true;
+              break;
+            }
+            case 'delete_item':
+              items = items.filter(i => i.id !== change.data.id);
+              hasChanges = true;
+              break;
+            case 'create_invoice':
+            case 'update_invoice': {
+              const idx = invoices.findIndex(inv => inv.id === change.data.id);
+              if (idx >= 0) invoices[idx] = change.data;
+              else invoices.unshift(change.data);
+              hasChanges = true;
+              break;
+            }
+            case 'delete_invoice':
+              invoices = invoices.filter(inv => inv.id !== change.data.id);
+              hasChanges = true;
+              break;
+            case 'update_company':
+              company = { ...company, ...change.data };
+              hasChanges = true;
+              break;
+          }
+        });
+        
+        if (hasChanges) {
+          writeLS(LS_KEYS.company, company);
+          writeLS(LS_KEYS.parties, parties);
+          writeLS(LS_KEYS.items, items);
+          writeLS(LS_KEYS.invoices, invoices);
+          
+          renderPartyLedger();
+          renderItemLedger();
+          renderSavedInline();
+          renderCompanyDisplay();
+          bindSettingsUI();
+          updateDataStats();
+          toast('📥 Synced changes from other devices');
+        }
+      }
+
+      function startInstantSync() {
+        if (syncInterval) clearInterval(syncInterval);
+        setTimeout(() => {
+          if (googleSheetsConfig.connected && googleSheetsConfig.instantSync) pullRemoteChanges();
+        }, 500);
+        
+        syncInterval = setInterval(async () => {
+          if (googleSheetsConfig.connected && googleSheetsConfig.instantSync && !isProcessingSync) {
+            await pullRemoteChanges();
+          }
+        }, 2000);
+        
+        addSyncLog('⚡ Instant sync started (2s polling)');
+        updateSyncStatus('⚡ Live Sync Active', 'bg-green-100 text-green-800');
+        const liveIndicator = el('liveIndicator');
+        if (liveIndicator) liveIndicator.classList.remove('hidden');
+      }
+
+      async function pullRemoteChanges() {
+        if (!googleSheetsConfig.connected || !googleSheetsConfig.url) return;
+        try {
+          const pullData = {
+            action: 'instant_sync',
+            syncItem: {
+              action: 'pull_changes',
+              data: { 
+                lastSync: googleSheetsConfig.lastSync || new Date(Date.now() - 300000).toISOString(),
+                deviceId: googleSheetsConfig.deviceId 
+              },
+              timestamp: new Date().toISOString(),
+              deviceId: googleSheetsConfig.deviceId
+            }
+          };
+          
+          const response = await fetch(googleSheetsConfig.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify(pullData),
+            mode: 'cors',
+            cache: 'no-cache',
+            credentials: 'omit'
+          });
+          
+          if (response.ok) {
+            const result = await response.json();
+            corsErrorCount = 0;
+            if (result && result.success) {
+              if (result.changes && result.changes.length > 0) {
+                applyRemoteChanges(result.changes);
+                addSyncLog(`📥 Pulled ${result.changes.length} changes`);
+              }
+              googleSheetsConfig.lastSync = new Date().toISOString();
+              writeLS('cc_google_sheets', googleSheetsConfig);
+              updateSyncStatus('⚡ Live Sync Active', 'bg-green-100 text-green-800');
+              el('lastSyncTime').textContent = 'Live: ' + new Date().toLocaleTimeString();
+            }
+          }
+        } catch (error) {
+          corsErrorCount++;
+          if (corsErrorCount === 1 || corsErrorCount % 5 === 0) {
+            updateSyncStatus('⚠️ Network Issue', 'bg-yellow-100 text-yellow-800');
+          }
+        }
+      }
+
+      function showGoogleSheetsSetupGuide(){
+        const scriptTemplate = `// Google Apps Script for Invoice Suite
+function doGet(e) {
+  const params = e.parameter || {};
+  if (params.action === 'test') {
+    return ContentService.createTextOutput(JSON.stringify({
+      success: true,
+      message: 'GET test successful!',
+      timestamp: new Date().toISOString()
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+  return ContentService.createTextOutput(JSON.stringify({
+    success: true,
+    message: 'Invoice Suite Google Apps Script is active!',
+    timestamp: new Date().toISOString()
+  })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  try {
+    let data = {};
+    if (e.postData && e.postData.contents) {
+      data = JSON.parse(e.postData.contents);
+    } else if (e.parameter && e.parameter.data) {
+      data = JSON.parse(e.parameter.data);
+    }
+    if (data.action === 'test') {
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        message: 'POST test successful!'
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+    const sheet = SpreadsheetApp.getActiveSpreadsheet();
+    if (data.action === 'sync_to_cloud') {
+      saveAllSheets(sheet, data);
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        counts: {
+          invoices: (data.invoices || []).length,
+          parties: (data.parties || []).length,
+          items: (data.items || []).length
+        }
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+    if (data.action === 'sync_from_cloud') {
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        data: readAllSheets(sheet)
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+    return ContentService.createTextOutput(JSON.stringify({ success: true })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ success: false, error: err.toString() })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function getOrCreateSheet(ss, name) {
+  return ss.getSheetByName(name) || ss.insertSheet(name);
+}
+
+function saveAllSheets(ss, data) {
+  const cSheet = getOrCreateSheet(ss, 'Company');
+  cSheet.clear();
+  cSheet.getRange(1, 1, 1, 2).setValues([['Key', 'Value']]);
+  const cEntries = Object.entries(data.company || {});
+  if (cEntries.length) cSheet.getRange(2, 1, cEntries.length, 2).setValues(cEntries);
+
+  const pSheet = getOrCreateSheet(ss, 'Parties');
+  pSheet.clear();
+  pSheet.getRange(1, 1, 1, 6).setValues([['id', 'name', 'gstin', 'phone', 'address', 'state']]);
+  const pRows = (data.parties || []).map(p => [p.id, p.name, p.gstin, p.phone, p.address, p.state]);
+  if (pRows.length) pSheet.getRange(2, 1, pRows.length, 6).setValues(pRows);
+
+  const iSheet = getOrCreateSheet(ss, 'Items');
+  iSheet.clear();
+  iSheet.getRange(1, 1, 1, 5).setValues([['id', 'name', 'hsn', 'rate', 'gst']]);
+  const iRows = (data.items || []).map(i => [i.id, i.name, i.hsn, i.rate, i.gst]);
+  if (iRows.length) iSheet.getRange(2, 1, iRows.length, 5).setValues(iRows);
+
+  const invSheet = getOrCreateSheet(ss, 'Invoices');
+  invSheet.clear();
+  invSheet.getRange(1, 1, 1, 9).setValues([['id', 'number', 'date', 'party_data', 'place', 'items_data', 'notes', 'extra', 'round']]);
+  const invRows = (data.invoices || []).map(inv => [inv.id, inv.number, inv.date, JSON.stringify(inv.party || {}), inv.place, JSON.stringify(inv.items || []), inv.notes, inv.extra, inv.round]);
+  if (invRows.length) invSheet.getRange(2, 1, invRows.length, 9).setValues(invRows);
+}
+
+function readAllSheets(ss) {
+  const out = { company: {}, parties: [], items: [], invoices: [] };
+  const cSheet = ss.getSheetByName('Company');
+  if (cSheet && cSheet.getLastRow() > 1) {
+    cSheet.getRange(2, 1, cSheet.getLastRow() - 1, 2).getValues().forEach(r => { if (r[0]) out.company[r[0]] = r[1]; });
+  }
+  const pSheet = ss.getSheetByName('Parties');
+  if (pSheet && pSheet.getLastRow() > 1) {
+    pSheet.getRange(2, 1, pSheet.getLastRow() - 1, 6).getValues().forEach(r => { if (r[0]) out.parties.push({ id: r[0], name: r[1], gstin: r[2], phone: r[3], address: r[4], state: r[5] }); });
+  }
+  const iSheet = ss.getSheetByName('Items');
+  if (iSheet && iSheet.getLastRow() > 1) {
+    iSheet.getRange(2, 1, iSheet.getLastRow() - 1, 5).getValues().forEach(r => { if (r[0]) out.items.push({ id: r[0], name: r[1], hsn: r[2], rate: Number(r[3]) || 0, gst: Number(r[4]) || 0 }); });
+  }
+  const invSheet = ss.getSheetByName('Invoices');
+  if (invSheet && invSheet.getLastRow() > 1) {
+    invSheet.getRange(2, 1, invSheet.getLastRow() - 1, 9).getValues().forEach(r => { if (r[0]) out.invoices.push({ id: r[0], number: r[1], date: r[2], party: JSON.parse(r[3] || '{}'), place: r[4], items: JSON.parse(r[5] || '[]'), notes: r[6], extra: Number(r[7]) || 0, round: Number(r[8]) || 0 }); });
+  }
+  return out;
+}`;
+        openModal({
+          title: '🔧 Google Sheets Setup Guide',
+          body: `
+            <div class="space-y-4 text-sm">
+              <div class="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                <div class="font-bold text-blue-900 mb-2">📋 Step-by-Step Setup:</div>
+                <ol class="list-decimal list-inside space-y-1 text-blue-800 text-xs">
+                  <li>Create a new spreadsheet in Google Sheets</li>
+                  <li>Go to <strong>Extensions → Apps Script</strong></li>
+                  <li>Paste the script below and click <strong>Deploy → New Deployment → Web App</strong></li>
+                  <li>Set <strong>Execute as: Me</strong> and <strong>Who has access: Anyone</strong></li>
+                  <li>Copy the generated <code>/exec</code> Web App URL and paste it in Settings</li>
+                </ol>
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <div class="font-bold text-slate-900 mb-2">📝 Google Apps Script Code:</div>
+                <textarea readonly class="w-full h-44 text-xs font-mono bg-white border border-slate-300 rounded p-2" id="scriptCode">${escapeHtml(scriptTemplate)}</textarea>
+                <button type="button" id="copyScriptBtn" class="mt-2 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-medium">📋 Copy Code</button>
+              </div>
+            </div>
+          `,
+          onReady: () => {
+            const copyBtn = document.getElementById('copyScriptBtn');
+            if (copyBtn) {
+              copyBtn.addEventListener('click', () => {
+                const ta = document.getElementById('scriptCode');
+                ta.select();
+                document.execCommand('copy');
+                toast('📋 Code copied to clipboard!');
+              });
+            }
+          },
+          onSave: () => true
+        });
+      }
+
+      async function testGoogleSheetsConnection(){
+        const url = el('googleScriptUrl').value.trim();
+        if (!url) {
+          toast('⚠️ Please enter Google Apps Script URL first');
+          return;
+        }
+        if (!url.includes('script.google.com') || !url.includes('/exec')) {
+          toast('❌ Invalid URL format. Must end with /exec');
+          return;
+        }
+
+        updateSyncStatus('Testing...', 'bg-yellow-100 text-yellow-800');
+        addSyncLog('🔍 Testing connection to: ' + url);
+        
+        try {
+          const res = await fetch(url + '?action=test&t=' + Date.now(), {
+            method: 'GET',
+            mode: 'cors',
+            cache: 'no-cache',
+            credentials: 'omit'
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (data && data.success) {
+            updateSyncStatus('Test Passed ✅', 'bg-green-100 text-green-800');
+            addSyncLog('✅ Connection test passed!');
+            toast('✅ Connection test successful!');
+          } else {
+            throw new Error(data.error || 'Unexpected response');
+          }
+        } catch (error) {
+          updateSyncStatus('Test Failed ❌', 'bg-red-100 text-red-800');
+          addSyncLog('❌ Connection test failed: ' + error.message);
+          toast('❌ Connection failed. Verify deployment permissions.');
+        }
+      }
+
+      async function connectGoogleSheets(){
+        const url = el('googleScriptUrl').value.trim();
+        if (!url || !url.includes('script.google.com') || !url.includes('/exec')) {
+          toast('❌ Please enter a valid Google Apps Script /exec URL');
+          return;
+        }
+
+        updateSyncStatus('Connecting...', 'bg-blue-100 text-blue-800');
+        addSyncLog('🔗 Connecting to Google Sheets...');
+        
+        try {
+          const getResponse = await fetch(url + '?action=test&t=' + Date.now(), {
+            method: 'GET',
+            mode: 'cors',
+            credentials: 'omit',
+            cache: 'no-cache'
+          });
+          if (!getResponse.ok) throw new Error(`HTTP ${getResponse.status}`);
+          
+          googleSheetsConfig = {
+            url: url,
+            connected: true,
+            autoSync: false,
+            instantSync: true,
+            lastSync: new Date().toISOString(),
+            deviceId: googleSheetsConfig.deviceId || uid()
+          };
+          writeLS('cc_google_sheets', googleSheetsConfig);
+          
+          el('syncControls').classList.remove('hidden');
+          el('syncStatusPanel').classList.remove('hidden');
+          updateSyncStatus('Connected ✅', 'bg-green-100 text-green-800');
+          el('lastSyncTime').textContent = 'Connected: ' + new Date().toLocaleString();
+          updateSyncButtonStates();
+          startInstantSync();
+          toast('🌐 Google Sheets connected!');
+          addSyncLog('✅ Connected to Google Sheets');
+        } catch (error) {
+          updateSyncStatus('Connection Failed ❌', 'bg-red-100 text-red-800');
+          addSyncLog('❌ Connection failed: ' + error.message);
+          toast('❌ Connection failed: ' + error.message);
+        }
+      }
+
+      async function syncToCloud(){
+        if (!googleSheetsConfig.connected) {
+          toast('❌ Not connected to Google Sheets');
+          return;
+        }
+        updateSyncStatus('Syncing to Cloud...', 'bg-blue-100 text-blue-800');
+        addSyncLog('☁️ Pushing data to cloud...');
+        try {
+          const syncData = {
+            action: 'sync_to_cloud',
+            company,
+            parties,
+            items,
+            invoices,
+            timestamp: new Date().toISOString()
+          };
+          const response = await fetch(googleSheetsConfig.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(syncData),
+            mode: 'cors',
+            cache: 'no-cache',
+            credentials: 'omit'
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const result = await response.json();
+          if (result && result.success) {
+            googleSheetsConfig.lastSync = new Date().toISOString();
+            writeLS('cc_google_sheets', googleSheetsConfig);
+            updateSyncStatus('Synced ✅', 'bg-green-100 text-green-800');
+            el('lastSyncTime').textContent = 'Last: ' + new Date().toLocaleString();
+            setText('cloudInvoices', invoices.length);
+            setText('cloudParties', parties.length);
+            setText('cloudItems', items.length);
+            toast('☁️ Data synced to cloud!');
+            addSyncLog('✅ Push to cloud completed');
+          } else {
+            throw new Error(result?.error || 'Sync failed');
+          }
+        } catch (error) {
+          updateSyncStatus('Sync Failed ❌', 'bg-red-100 text-red-800');
+          addSyncLog('❌ Sync to cloud failed: ' + error.message);
+          toast('❌ Sync failed: ' + error.message);
+        }
+      }
+
+      async function syncFromCloud(){
+        if (!googleSheetsConfig.connected) {
+          toast('❌ Not connected to Google Sheets');
+          return;
+        }
+        updateSyncStatus('Syncing from Cloud...', 'bg-blue-100 text-blue-800');
+        addSyncLog('📥 Pulling data from cloud...');
+        try {
+          const response = await fetch(googleSheetsConfig.url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'sync_from_cloud' }),
+            mode: 'cors',
+            cache: 'no-cache',
+            credentials: 'omit'
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const result = await response.json();
+          if (result && result.success && result.data) {
+            if (result.data.company && Object.keys(result.data.company).length > 0) {
+              company = { ...company, ...result.data.company };
+            }
+            if (Array.isArray(result.data.parties) && result.data.parties.length > 0) {
+              parties = result.data.parties;
+            }
+            if (Array.isArray(result.data.items) && result.data.items.length > 0) {
+              items = result.data.items;
+            }
+            if (Array.isArray(result.data.invoices) && result.data.invoices.length > 0) {
+              invoices = result.data.invoices;
+            }
+            writeLS(LS_KEYS.company, company);
+            writeLS(LS_KEYS.parties, parties);
+            writeLS(LS_KEYS.items, items);
+            writeLS(LS_KEYS.invoices, invoices);
+            
+            bindSettingsUI();
+            renderPartyLedger();
+            renderItemLedger();
+            renderCompanyDisplay();
+            renderInvoiceAll();
+            renderSavedInline();
+            updateDataStats();
+            
+            updateSyncStatus('Synced ✅', 'bg-green-100 text-green-800');
+            toast('📥 Data pulled from cloud!');
+            addSyncLog('✅ Pull from cloud completed');
+          } else {
+            throw new Error(result?.error || 'No data received');
+          }
+        } catch (error) {
+          updateSyncStatus('Sync Failed ❌', 'bg-red-100 text-red-800');
+          addSyncLog('❌ Sync from cloud failed: ' + error.message);
+          toast('❌ Pull failed: ' + error.message);
+        }
+      }
+
+      function toggleAutoSync(){
+        googleSheetsConfig.autoSync = !googleSheetsConfig.autoSync;
+        writeLS('cc_google_sheets', googleSheetsConfig);
+        updateSyncButtonStates();
+        if (googleSheetsConfig.autoSync) {
+          if (googleSheetsConfig.instantSync) {
+            googleSheetsConfig.instantSync = false;
+            writeLS('cc_google_sheets', googleSheetsConfig);
+            updateSyncButtonStates();
+            stopAutoSync();
+          }
+          startAutoSync();
+          toast('🔄 Auto-sync enabled (30s intervals)');
+        } else {
+          stopAutoSync();
+          toast('⏸️ Auto-sync disabled');
+        }
+      }
+
+      function startAutoSync(){
+        if (syncInterval) clearInterval(syncInterval);
+        syncInterval = setInterval(async () => {
+          if (googleSheetsConfig.connected && googleSheetsConfig.autoSync && !isProcessingSync) {
+            await syncToCloud();
+          }
+        }, 30000);
+        updateSyncStatus('🔄 Auto-Sync Active', 'bg-green-100 text-green-800');
+      }
+
+      function stopAutoSync(){
+        if (syncInterval) {
+          clearInterval(syncInterval);
+          syncInterval = null;
+        }
+        updateSyncStatus(googleSheetsConfig.instantSync ? '⚡ Live Sync Active' : 'Connected ✅', 'bg-green-100 text-green-800');
+      }
+
+      function toggleInstantSync(){
+        googleSheetsConfig.instantSync = !googleSheetsConfig.instantSync;
+        writeLS('cc_google_sheets', googleSheetsConfig);
+        updateSyncButtonStates();
+        if (googleSheetsConfig.instantSync) {
+          if (googleSheetsConfig.autoSync) {
+            googleSheetsConfig.autoSync = false;
+            writeLS('cc_google_sheets', googleSheetsConfig);
+            updateSyncButtonStates();
+            stopAutoSync();
+          }
+          startInstantSync();
+          toast('⚡ Instant sync enabled');
+        } else {
+          stopAutoSync();
+          toast('⏸️ Instant sync disabled');
+        }
+      }
+
+      function updateSyncStatus(text, className){
+        const status = el('syncStatus');
+        const liveIndicator = el('liveIndicator');
+        if (status) {
+          status.textContent = text;
+          status.className = `chip text-xs px-2.5 py-1 rounded-full ${className}`;
+        }
+        if (liveIndicator) {
+          const isLive = text.includes('Live') || text.includes('Syncing') || text.includes('Connected');
+          liveIndicator.classList.toggle('hidden', !isLive);
+        }
+      }
+
+      function updateSyncButtonStates(){
+        const autoSyncBtn = el('autoSyncToggle');
+        const instantSyncBtn = el('instantSyncToggle');
+        const autoSyncText = el('autoSyncText');
+        const instantSyncText = el('instantSyncText');
+        
+        if (autoSyncBtn && autoSyncText) {
+          autoSyncBtn.classList.remove('bg-purple-600', 'hover:bg-purple-700', 'bg-green-600', 'hover:bg-green-700');
+          if (googleSheetsConfig.autoSync) {
+            autoSyncBtn.classList.add('bg-green-600', 'hover:bg-green-700');
+            autoSyncText.textContent = 'Auto-Sync ON';
+          } else {
+            autoSyncBtn.classList.add('bg-purple-600', 'hover:bg-purple-700');
+            autoSyncText.textContent = 'Enable Auto-Sync';
+          }
+        }
+        if (instantSyncBtn && instantSyncText) {
+          instantSyncBtn.classList.remove('bg-orange-600', 'hover:bg-orange-700', 'bg-green-600', 'hover:bg-green-700');
+          if (googleSheetsConfig.instantSync) {
+            instantSyncBtn.classList.add('bg-green-600', 'hover:bg-green-700');
+            instantSyncText.textContent = 'Instant Sync ON';
+          } else {
+            instantSyncBtn.classList.add('bg-orange-600', 'hover:bg-orange-700');
+            instantSyncText.textContent = 'Instant Sync OFF';
+          }
+        }
+      }
+
+      function addSyncLog(message){
+        const log = el('syncLog');
+        if (log) {
+          const time = new Date().toLocaleTimeString();
+          const entry = document.createElement('div');
+          entry.textContent = `${time}: ${message}`;
+          log.insertBefore(entry, log.firstChild);
+          while (log.children.length > 10) log.removeChild(log.lastChild);
+        }
+      }
+
+      // Custom Confirmation Modal (replaces native confirm/prompt/alert)
+      function openConfirmModal({ title, message, confirmText = 'Confirm', danger = true, requireInput = '', onConfirm }) {
+        const backdrop = document.createElement('div');
+        backdrop.className = 'fixed inset-0 bg-slate-900/50 grid place-items-center p-4 z-[80]';
+        backdrop.innerHTML = `
+          <div class="w-full max-w-md bg-white rounded-2xl p-5 sm:p-6 shadow-soft">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-lg font-semibold text-slate-900">${escapeHtml(title)}</h3>
+              <button class="c-close w-8 h-8 grid place-items-center rounded-full hover:bg-slate-100">✕</button>
+            </div>
+            <p class="text-sm text-slate-600 whitespace-pre-line mb-4">${escapeHtml(message)}</p>
+            ${requireInput ? `
+              <div class="mb-4">
+                <label class="block text-xs font-medium text-slate-700 mb-1">Type <strong>${escapeHtml(requireInput)}</strong> to confirm:</label>
+                <input id="confirmTypeInput" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="${escapeHtml(requireInput)}" autocomplete="off" />
+              </div>
+            ` : ''}
+            <div class="flex items-center justify-end gap-2">
+              <button class="c-cancel px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-900 text-sm font-medium">Cancel</button>
+              <button class="c-ok px-4 py-2 rounded-lg ${danger ? 'bg-red-600 hover:bg-red-700' : 'bg-slate-900 hover:bg-black'} text-white text-sm font-medium">${escapeHtml(confirmText)}</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(backdrop);
+        const close = () => backdrop.remove();
+        backdrop.querySelector('.c-close').onclick = close;
+        backdrop.querySelector('.c-cancel').onclick = close;
+        backdrop.querySelector('.c-ok').onclick = () => {
+          if (requireInput) {
+            const val = backdrop.querySelector('#confirmTypeInput').value.trim();
+            if (val !== requireInput) {
+              toast(`Please type "${requireInput}" to confirm`);
+              return;
+            }
+          }
+          close();
+          if (onConfirm) onConfirm();
+        };
+      }
+
+      // Data Management Functions
+      function bindDataManagement(){
+        updateDataStats();
+        el('exportBackup').addEventListener('click', exportFullBackup);
+        el('importFile').addEventListener('change', handleImportFile);
+
+        el('clearInvoices').addEventListener('click', () => {
+          openConfirmModal({
+            title: 'Clear All Invoices',
+            message: 'Are you sure you want to delete ALL saved invoices? This action cannot be undone.',
+            confirmText: 'Delete All Invoices',
+            onConfirm: () => {
+              invoices = [];
+              writeLS(LS_KEYS.invoices, invoices);
+              invoice = createBlankInvoice();
+              renderInvoiceAll();
+              renderSavedInline();
+              updateDataStats();
+              toast('✅ All invoices cleared!');
+            }
+          });
+        });
+
+        el('clearParties').addEventListener('click', () => {
+          openConfirmModal({
+            title: 'Clear All Parties',
+            message: 'Are you sure you want to delete ALL parties? This action cannot be undone.',
+            confirmText: 'Delete All Parties',
+            onConfirm: () => {
+              parties = [];
+              writeLS(LS_KEYS.parties, parties);
+              invoice.party = { id:'', name:'', gstin:'', phone:'', address:'', state:'' };
+              renderPartyLedger();
+              renderPartyDetails();
+              updateDataStats();
+              toast('✅ All parties cleared!');
+            }
+          });
+        });
+
+        el('clearItems').addEventListener('click', () => {
+          openConfirmModal({
+            title: 'Clear All Items',
+            message: 'Are you sure you want to delete ALL items? This action cannot be undone.',
+            confirmText: 'Delete All Items',
+            onConfirm: () => {
+              items = [];
+              writeLS(LS_KEYS.items, items);
+              invoice.items = [];
+              renderItemLedger();
+              renderInvoiceItems();
+              recalcTotals();
+              syncPrintAll();
+              updateDataStats();
+              toast('✅ All items cleared!');
+            }
+          });
+        });
+
+        el('resetEverything').addEventListener('click', () => {
+          openConfirmModal({
+            title: '⚠️ Reset Everything',
+            message: 'This will permanently delete ALL data including company settings, parties, items, and invoices.',
+            confirmText: 'Reset Everything',
+            requireInput: 'RESET',
+            onConfirm: () => {
+              Object.values(LS_KEYS).forEach(key => localStorage.removeItem(key));
+              company = {
+                name: 'Your Company',
+                gstin: '',
+                address: '',
+                phone: '',
+                email: '',
+                state: '',
+                bankName: '',
+                accountNo: '',
+                ifsc: '',
+                branch: '',
+                autoRounding: true,
+                numberingMode: 'auto',
+                invoicePrefix: 'INV',
+                startingNumber: 1,
+                numberLength: 4
+              };
+              parties = [];
+              items = [];
+              invoices = [];
+              invoice = createBlankInvoice();
+
+              writeLS(LS_KEYS.company, company);
+              writeLS(LS_KEYS.parties, parties);
+              writeLS(LS_KEYS.items, items);
+              writeLS(LS_KEYS.invoices, invoices);
+
+              bindSettingsUI();
+              renderPartyLedger();
+              renderItemLedger();
+              renderCompanyDisplay();
+              renderInvoiceAll();
+              renderSavedInline();
+              updateDataStats();
+              toast('🔄 Webapp reset to clean state!');
+            }
+          });
+        });
+      }
+
+      function exportFullBackup(){
+        try {
+          const backupData = {
+            version: '1.0',
+            timestamp: new Date().toISOString(),
+            company,
+            parties,
+            items,
+            invoices
+          };
+          const dataStr = JSON.stringify(backupData, null, 2);
+          const dataBlob = new Blob([dataStr], { type: 'application/json' });
+          
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(dataBlob);
+          link.download = `invoice-suite-backup-${new Date().toISOString().slice(0,10)}.json`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(link.href);
+
+          toast('📤 Backup exported successfully');
+        } catch (error) {
+          toast('❌ Error creating backup: ' + error.message);
+        }
+      }
+
+      function handleImportFile(event){
+        const file = event.target.files[0];
+        if (!file) return;
+
+        if (!file.name.endsWith('.json')) {
+          toast('❌ Please select a valid JSON backup file');
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+          try {
+            const backupData = JSON.parse(e.target.result);
+            if (!backupData.company || !Array.isArray(backupData.parties) || 
+                !Array.isArray(backupData.items) || !Array.isArray(backupData.invoices)) {
+              throw new Error('Invalid backup file structure');
+            }
+
+            openConfirmModal({
+              title: '📥 Import Backup',
+              message: `This will replace ALL current data with backup from:\n${backupData.timestamp || 'Unknown date'}\n\nDo you want to continue?`,
+              confirmText: 'Import Data',
+              danger: false,
+              onConfirm: () => {
+                company = backupData.company;
+                parties = backupData.parties;
+                items = backupData.items;
+                invoices = backupData.invoices;
+                invoice = createBlankInvoice();
+
+                writeLS(LS_KEYS.company, company);
+                writeLS(LS_KEYS.parties, parties);
+                writeLS(LS_KEYS.items, items);
+                writeLS(LS_KEYS.invoices, invoices);
+
+                bindSettingsUI();
+                renderPartyLedger();
+                renderItemLedger();
+                renderCompanyDisplay();
+                renderInvoiceAll();
+                renderSavedInline();
+                updateDataStats();
+
+                toast('✅ Backup imported successfully');
+              }
+            });
+          } catch (error) {
+            toast('❌ Error importing backup: ' + error.message);
+          }
+        };
+        reader.readAsText(file);
+        event.target.value = '';
+      }
+
+      function updateDataStats(){
+        setText('statsInvoices', (invoices || []).length.toString());
+        setText('statsParties', (parties || []).length.toString());
+        setText('statsItems', (items || []).length.toString());
+
+        try {
+          const allData = { company, parties, items, invoices };
+          const dataSize = new Blob([JSON.stringify(allData)]).size;
+          const sizeKB = Math.round(dataSize / 1024 * 100) / 100;
+          setText('statsSize', sizeKB + ' KB');
+        } catch {
+          setText('statsSize', '- KB');
+        }
+      }
+
+      function renderCompanyDisplay(){
+        el('dispCompanyName').textContent = company.name || 'Your Company';
+        el('dispCompanyGSTIN').textContent = company.gstin || '-';
+        el('dispCompanyPhone').textContent = company.phone || '-';
+        el('dispCompanyEmail').textContent = company.email || '-';
+        el('dispCompanyAddress').textContent = company.address || '';
+        el('dispCompanyState').textContent = company.state || '-';
+      }
+
+      // Party ledger
+      function renderPartyLedger(){
+        const q = (el('partySearch')?.value || '').toLowerCase();
+        const tbody = el('partyTable');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+        const filtered = parties.filter(p => [p.name, p.gstin, p.phone, p.state, p.address].join(' ').toLowerCase().includes(q));
+        
+        if (filtered.length === 0) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="5" class="py-10 text-center text-slate-500">
+                ${parties.length === 0 ? 'No parties found. Click "Create Party" to add one.' : 'No matching parties found.'}
+              </td>
+            </tr>
+          `;
+          return;
+        }
+
+        filtered.slice(0, 200).forEach(p => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+          tr.innerHTML = `
+            <td class="py-3 px-2 sm:px-4">
+              <div class="font-medium text-slate-900">${escapeHtml(p.name)}</div>
+              <div class="text-xs text-slate-500 mt-1">${escapeHtml(p.address || '')}</div>
+              <div class="text-xs text-slate-500 mt-1 sm:hidden">
+                ${p.gstin ? `GSTIN: ${escapeHtml(p.gstin)} • ` : ''}${p.state ? `${escapeHtml(p.state)} • ` : ''}${p.phone ? escapeHtml(p.phone) : ''}
+              </div>
+            </td>
+            <td class="py-3 px-2 sm:px-4 hidden sm:table-cell text-slate-700">${escapeHtml(p.gstin || '-')}</td>
+            <td class="py-3 px-2 sm:px-4 hidden md:table-cell text-slate-700">${escapeHtml(p.state || '-')}</td>
+            <td class="py-3 px-2 sm:px-4 hidden lg:table-cell text-slate-700">${escapeHtml(p.phone || '-')}</td>
+            <td class="py-3 px-2 sm:px-4 text-right">
+              <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-1 sm:gap-2">
+                <button data-id="${p.id}" class="party-use w-full sm:w-auto px-2.5 py-1 rounded bg-slate-900 text-white text-xs font-medium">Use</button>
+                <button data-id="${p.id}" class="party-edit w-full sm:w-auto px-2.5 py-1 rounded bg-slate-200 text-slate-900 text-xs font-medium">Edit</button>
+                <button data-id="${p.id}" class="party-del w-full sm:w-auto px-2.5 py-1 rounded bg-red-600 text-white text-xs font-medium">Del</button>
+              </div>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        tbody.querySelectorAll('.party-use').forEach(b => b.addEventListener('click', () => {
+          const p = parties.find(x => x.id === b.dataset.id);
+          if (!p) return;
+          invoice.party = { ...p };
+          const stateCode = (p.state || company.state || '').toUpperCase();
+          const stateObj = indianStates.find(s => s.code.toUpperCase() === stateCode);
+          invoice.place = stateObj ? `${stateObj.code} - ${stateObj.name}` : stateCode;
+          renderPartyDetails();
+          recalcTotals();
+          syncPrintAll();
+          document.querySelector('[data-tab="tab-invoice"]').click();
+          toast('Party selected for invoice: ' + p.name);
+        }));
+
+        tbody.querySelectorAll('.party-edit').forEach(b => b.addEventListener('click', () => {
+          const p = parties.find(x => x.id === b.dataset.id);
+          if (p) openPartyModal(p);
+        }));
+
+        tbody.querySelectorAll('.party-del').forEach(b => b.addEventListener('click', () => {
+          const partyId = b.dataset.id;
+          const partyToDelete = parties.find(p => p.id === partyId);
+          openConfirmModal({
+            title: 'Delete Party',
+            message: `Delete "${partyToDelete?.name || 'this party'}" permanently?`,
+            confirmText: 'Delete',
+            onConfirm: () => {
+              parties = parties.filter(x => x.id !== partyId);
+              writeLS(LS_KEYS.parties, parties);
+              renderPartyLedger();
+              updateDataStats();
+              toast('Party deleted');
+              if (googleSheetsConfig.connected && googleSheetsConfig.instantSync && partyToDelete) {
+                queueInstantSync('delete_party', { id: partyId });
+              }
+            }
+          });
+        }));
+      }
+
+      function openPartyModal(party = null){
+        openModal({
+          title: party ? 'Edit Party' : 'Create Party',
+          body: `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-sm text-slate-700 mb-1">Name *</label>
+                <input id="mPartyName" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Buyer Name" value="${escapeHtml(party?.name || '')}">
+              </div>
+              <div>
+                <label class="block text-sm text-slate-700 mb-1">GSTIN</label>
+                <input id="mPartyGST" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="27ABCDE1234F1Z5" value="${escapeHtml(party?.gstin || '')}">
+              </div>
+              <div>
+                <label class="block text-sm text-slate-700 mb-1">Phone</label>
+                <input id="mPartyPhone" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="9999999999" value="${escapeHtml(party?.phone || '')}">
+              </div>
+              <div>
+                <label class="block text-sm text-slate-700 mb-1">State (Code)</label>
+                <div class="relative">
+                  <input id="mPartyState" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="e.g., MH" value="${escapeHtml(party?.state || '')}" autocomplete="off">
+                  <div id="mPartyStateDropdown" class="absolute z-30 mt-1 w-full max-h-48 overflow-auto bg-white border border-slate-200 rounded-lg shadow hidden"></div>
+                </div>
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block text-sm text-slate-700 mb-1">Address</label>
+                <textarea id="mPartyAddress" rows="2" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Address">${escapeHtml(party?.address || '')}</textarea>
+              </div>
+            </div>
+          `,
+          onSave: () => {
+            const np = {
+              id: party?.id || uid(),
+              name: document.getElementById('mPartyName').value.trim(),
+              gstin: document.getElementById('mPartyGST').value.trim(),
+              phone: document.getElementById('mPartyPhone').value.trim(),
+              state: document.getElementById('mPartyState').value.trim().toUpperCase(),
+              address: document.getElementById('mPartyAddress').value.trim()
+            };
+            if(!np.name){ toast('⚠️ Party name is required'); return false; }
+            if (party) {
+              const idx = parties.findIndex(x => x.id === party.id);
+              if (idx >= 0) parties[idx] = np;
+            } else {
+              parties.unshift(np);
+            }
+            writeLS(LS_KEYS.parties, parties);
+            renderPartyLedger();
+            updateDataStats();
+            toast('Party saved');
+            
+            if (googleSheetsConfig.connected && googleSheetsConfig.instantSync) {
+              queueInstantSync(party ? 'update_party' : 'create_party', np);
+            } else if (googleSheetsConfig.connected && googleSheetsConfig.autoSync) {
+              setTimeout(() => syncToCloud(), 1000);
+            }
+            return true;
+          },
+          onReady: () => {
+            setupSearchDropdown({
+              input: document.getElementById('mPartyState'),
+              dropdown: document.getElementById('mPartyStateDropdown'),
+              listFn: (q) => indianStates.filter(s => [s.code, s.name].join(' ').toLowerCase().includes((q||'').toLowerCase())),
+              renderItem: s => `
+                <div class="dd-item" data-id="${s.code}">
+                  <div class="font-medium">${s.code}</div>
+                  <div class="text-xs text-slate-500">${s.name}</div>
+                </div>`,
+              onSelect: (code) => {
+                document.getElementById('mPartyState').value = code;
+              }
+            });
+          }
+        });
+      }
+
+      // Item ledger
+      function renderItemLedger(){
+        const q = (el('itemSearch')?.value || '').toLowerCase();
+        const tbody = el('itemTable');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+        const filtered = items.filter(it => [it.name, it.hsn, it.rate, it.gst].join(' ').toLowerCase().includes(q));
+
+        if (filtered.length === 0) {
+          tbody.innerHTML = `
+            <tr>
+              <td colspan="5" class="py-10 text-center text-slate-500">
+                ${items.length === 0 ? 'No items found. Click "Create Item" to add one.' : 'No matching items found.'}
+              </td>
+            </tr>
+          `;
+          return;
+        }
+
+        filtered.slice(0,200).forEach(it => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+          tr.innerHTML = `
+            <td class="py-3 px-2 sm:px-4">
+              <div class="font-medium text-slate-900">${escapeHtml(it.name)}</div>
+              <div class="text-xs text-slate-500 mt-1 sm:hidden">
+                HSN: ${escapeHtml(it.hsn || '-')} • Rate: ${money(it.rate)} • GST: ${Number(it.gst || 0)}%
+              </div>
+            </td>
+            <td class="py-3 px-2 sm:px-4 text-right hidden sm:table-cell text-slate-700">${escapeHtml(it.hsn || '-')}</td>
+            <td class="py-3 px-2 sm:px-4 text-right hidden md:table-cell text-slate-700 font-medium">${money(it.rate)}</td>
+            <td class="py-3 px-2 sm:px-4 text-right hidden lg:table-cell text-slate-700 font-medium">${Number(it.gst || 0)}%</td>
+            <td class="py-3 px-2 sm:px-4 text-right">
+              <div class="flex flex-col sm:flex-row items-end sm:items-center justify-end gap-1 sm:gap-2">
+                <button data-id="${it.id}" class="item-use w-full sm:w-auto px-2.5 py-1 rounded bg-slate-900 text-white text-xs font-medium">Add</button>
+                <button data-id="${it.id}" class="item-edit w-full sm:w-auto px-2.5 py-1 rounded bg-slate-200 text-slate-900 text-xs font-medium">Edit</button>
+                <button data-id="${it.id}" class="item-del w-full sm:w-auto px-2.5 py-1 rounded bg-red-600 text-white text-xs font-medium">Del</button>
+              </div>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        tbody.querySelectorAll('.item-use').forEach(b => b.addEventListener('click', () => {
+          const it = items.find(x => x.id === b.dataset.id);
+          if (it) addInvoiceItemFromLedger(it);
+        }));
+
+        tbody.querySelectorAll('.item-edit').forEach(b => b.addEventListener('click', () => {
+          const it = items.find(x => x.id === b.dataset.id);
+          if (it) openItemModal(it);
+        }));
+
+        tbody.querySelectorAll('.item-del').forEach(b => b.addEventListener('click', () => {
+          const itemId = b.dataset.id;
+          const itemToDelete = items.find(i => i.id === itemId);
+          openConfirmModal({
+            title: 'Delete Item',
+            message: `Delete "${itemToDelete?.name || 'this item'}" permanently?`,
+            confirmText: 'Delete',
+            onConfirm: () => {
+              items = items.filter(x => x.id !== itemId);
+              writeLS(LS_KEYS.items, items);
+              renderItemLedger();
+              updateDataStats();
+              toast('Item deleted');
+              if (googleSheetsConfig.connected && googleSheetsConfig.instantSync && itemToDelete) {
+                queueInstantSync('delete_item', { id: itemId });
+              }
+            }
+          });
+        }));
+      }
+
+      function openItemModal(item = null){
+        openModal({
+          title: item ? 'Edit Item' : 'Create Item',
+          body: `
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-sm text-slate-700 mb-1">Item Name *</label>
+                <input id="mItemName" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="Product/Service" value="${escapeHtml(item?.name || '')}">
+              </div>
+              <div>
+                <label class="block text-sm text-slate-700 mb-1">HSN</label>
+                <input id="mItemHSN" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="HSN/SAC" value="${escapeHtml(item?.hsn || '')}">
+              </div>
+              <div>
+                <label class="block text-sm text-slate-700 mb-1">Rate</label>
+                <input id="mItemRate" type="number" step="0.01" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="0.00" value="${item?.rate ?? ''}">
+              </div>
+              <div>
+                <label class="block text-sm text-slate-700 mb-1">GST %</label>
+                <input id="mItemGST" type="number" step="0.01" class="w-full rounded-lg border border-slate-300 px-3 py-2.5" placeholder="0, 5, 12, 18, 28" value="${item?.gst ?? ''}">
+              </div>
+            </div>
+          `,
+          onSave: () => {
+            const ni = {
+              id: item?.id || uid(),
+              name: document.getElementById('mItemName').value.trim(),
+              hsn: document.getElementById('mItemHSN').value.trim(),
+              rate: num(document.getElementById('mItemRate').value),
+              gst: num(document.getElementById('mItemGST').value)
+            };
+            if(!ni.name){ toast('⚠️ Item name is required'); return false; }
+            if (item) {
+              const idx = items.findIndex(x => x.id === item.id);
+              if (idx >= 0) items[idx] = ni;
+            } else {
+              items.unshift(ni);
+            }
+            writeLS(LS_KEYS.items, items);
+            renderItemLedger();
+            updateDataStats();
+            toast('Item saved');
+            
+            if (googleSheetsConfig.connected && googleSheetsConfig.instantSync) {
+              queueInstantSync(item ? 'update_item' : 'create_item', ni);
+            } else if (googleSheetsConfig.connected && googleSheetsConfig.autoSync) {
+              setTimeout(() => syncToCloud(), 1000);
+            }
+            return true;
+          }
+        });
+      }
+
+      function addInvoiceItemFromLedger(it){
+        const row = {
+          id: uid(),
+          name: it?.name || 'Item',
+          hsn: it?.hsn || '',
+          qty: 1,
+          rate: Number(it?.rate || 0),
+          gst: Number(it?.gst || 0),
+          amount: 0
+        };
+        row.amount = round2(row.qty * row.rate);
+        invoice.items = Array.isArray(invoice.items) ? invoice.items : [];
+        invoice.items.push(row);
+        renderInvoiceItems();
+        recalcTotals();
+        syncPrintAll();
+        toast('Item added to invoice');
+      }
+
+      // Invoice basics
+      function createBlankInvoice(){
+        const companyStateCode = (company.state || '').toUpperCase();
+        const stateObj = indianStates.find(s => s.code.toUpperCase() === companyStateCode);
+        const placeOfSupply = stateObj ? `${stateObj.code} - ${stateObj.name}` : companyStateCode;
+        
+        return {
+          id: uid(),
+          number: generateInvoiceNumber(),
+          date: today(),
+          party: { id:'', name:'', gstin:'', phone:'', address:'', state:'' },
+          place: placeOfSupply,
+          items: [],
+          notes: '',
+          extra: 0,
+          round: 0
+        };
+      }
+
+      function renderPartyDetails(){
+        el('invoicePartyGST').value = invoice.party.gstin || '';
+        el('invoicePartyPhone').value = invoice.party.phone || '';
+        el('invoicePartyAddress').value = invoice.party.address || '';
+        el('invoicePartyState').value = invoice.party.state || '';
+        el('invoicePlace').value = invoice.place || '';
+        const input = el('invoicePartySearch');
+        if (input) input.value = invoice.party?.name || '';
+      }
+
+      function renderInvoiceMeta(){
+        el('invoiceNumber').value = invoice.number;
+        el('invoiceDate').value = invoice.date;
+        el('invoiceNotes').value = invoice.notes || '';
+        el('roundOff').value = invoice.round || 0;
+        el('extraCharges').value = invoice.extra || 0;
+        el('invoicePlace').value = invoice.place || '';
+        renderPartyDetails();
+        syncPrintAll();
+      }
+
+      function renderInvoiceItems(){
+        const tbody = el('invoiceItems');
+        tbody.innerHTML = '';
+        (invoice.items||[]).forEach((row, idx) => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50';
+          tr.dataset.id = row.id;
+          tr.innerHTML = `
+            <td class="py-3 px-2 sm:px-4 text-slate-600 font-medium">${idx + 1}</td>
+            <td class="py-3 px-2 sm:px-4">
+              <input value="${escapeHtml(row.name)}" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 row-name text-sm">
+              <div class="text-xs text-slate-500 mt-1 sm:hidden">
+                ${row.hsn ? `HSN: ${escapeHtml(row.hsn)} • ` : ''}${row.gst ? `GST: ${Number(row.gst)}%` : ''}
+              </div>
+            </td>
+            <td class="py-3 px-2 sm:px-4 text-right hidden sm:table-cell">
+              <input value="${escapeHtml(row.hsn||'')}" class="w-full sm:w-24 text-right rounded-lg border border-slate-300 px-2 py-1.5 row-hsn text-sm" placeholder="HSN">
+            </td>
+            <td class="py-3 px-2 sm:px-4 text-right">
+              <input type="number" step="0.01" value="${row.qty}" class="w-full sm:w-20 text-right rounded-lg border border-slate-300 px-2 py-1.5 row-qty text-sm" placeholder="Qty">
+            </td>
+            <td class="py-3 px-2 sm:px-4 text-right">
+              <input type="number" step="0.01" value="${row.rate}" class="w-full sm:w-24 text-right rounded-lg border border-slate-300 px-2 py-1.5 row-rate text-sm" placeholder="Rate">
+            </td>
+            <td class="py-3 px-2 sm:px-4 text-right hidden md:table-cell">
+              <input type="number" step="0.01" value="${row.gst}" class="w-full sm:w-20 text-right rounded-lg border border-slate-300 px-2 py-1.5 row-gst text-sm" placeholder="GST%">
+            </td>
+            <td class="py-3 px-2 sm:px-4 text-right font-medium text-slate-900 row-amount">${money(row.amount||0)}</td>
+            <td class="py-3 px-2 sm:px-4 text-right">
+              <button data-id="${row.id}" class="row-del w-full sm:w-auto px-2 py-1 rounded bg-red-600 hover:bg-red-700 text-white text-xs font-medium transition">Del</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+
+          const sel = c => tr.querySelector(c);
+          sel('.row-name').addEventListener('input', e => { row.name = e.target.value; syncPrintItems(); });
+          sel('.row-hsn').addEventListener('input', e => { row.hsn = e.target.value; syncPrintItems(); });
+          sel('.row-qty').addEventListener('input', e => { row.qty = num(e.target.value); recalcRow(row, tr); });
+          sel('.row-rate').addEventListener('input', e => { row.rate = num(e.target.value); recalcRow(row, tr); });
+          sel('.row-gst').addEventListener('input', e => { row.gst = num(e.target.value); recalcRow(row, tr); });
+          tr.querySelector('.row-del')?.addEventListener('click', () => {
+            invoice.items = invoice.items.filter(r => r.id !== row.id);
+            renderInvoiceItems();
+            recalcTotals();
+            syncPrintAll();
+          });
+        });
+        syncPrintItems();
+      }
+
+      function addInvoiceRow(){
+        const row = { id: uid(), name: 'New Item', hsn: '', qty: 1, rate: 0, gst: 0, amount: 0 };
+        row.amount = round2(row.qty * row.rate);
+        invoice.items = Array.isArray(invoice.items) ? invoice.items : [];
+        invoice.items.push(row);
+        renderInvoiceItems();
+        recalcTotals();
+        syncPrintAll();
+      }
+
+      function recalcRow(row, tr){
+        row.amount = round2(row.qty * row.rate);
+        const amtCell = tr.querySelector('.row-amount');
+        if (amtCell) amtCell.textContent = money(row.amount);
+        recalcTotals();
+        syncPrintTotals();
+        syncPrintItems();
+      }
+
+      // Totals + taxes
+      function recalcTotals(){
+        invoice.extra = num(el('extraCharges').value);
+        
+        if (company.autoRounding && !isManualRoundEdit) {
+          let sub = 0, gst = 0;
+          invoice.items.forEach(r => {
+            r.amount = round2(r.qty * r.rate);
+            const g = round2(r.amount * (r.gst/100));
+            sub += r.amount;
+            gst += g;
+          });
+          
+          const totalBeforeRound = round2(sub + gst + invoice.extra);
+          const roundedTotal = Math.round(totalBeforeRound);
+          invoice.round = round2(roundedTotal - totalBeforeRound);
+          
+          el('roundOff').value = invoice.round;
+          el('autoRoundIndicator').classList.remove('hidden');
+          el('resetAutoRound').classList.add('hidden');
+          el('roundOffHint').textContent = `Auto-calculated: ${totalBeforeRound.toFixed(2)} → ${roundedTotal.toFixed(2)}`;
+        } else {
+          invoice.round = num(el('roundOff').value);
+          el('autoRoundIndicator').classList.add('hidden');
+          if (company.autoRounding && isManualRoundEdit) {
+            el('resetAutoRound').classList.remove('hidden');
+            el('roundOffHint').textContent = 'Manual entry (click 🔄 to re-enable auto-rounding)';
+          } else {
+            el('resetAutoRound').classList.add('hidden');
+            el('roundOffHint').textContent = company.autoRounding ? 'Enter manual round-off amount' : 'Auto-rounding disabled in settings';
+          }
+        }
+
+        if (!invoice.place) {
+          invoice.place = (invoice.party.state || company.state || '').toUpperCase();
+          el('invoicePlace').value = invoice.place || '';
+        }
+
+        let sub = 0, gst = 0;
+        let cgst = 0, sgst = 0, igst = 0;
+
+        const companyState = (company.state || '').toUpperCase().trim();
+        const partyState = (invoice.party.state || '').toUpperCase().trim();
+        const isSameState = companyState && partyState && companyState === partyState;
+        
+        const taxLabel = el('taxTypeLabel');
+        if (taxLabel) {
+          if (isSameState) {
+            taxLabel.textContent = `Intra-state (CGST + SGST) - ${companyState}`;
+          } else {
+            taxLabel.textContent = `Inter-state (IGST) - ${companyState || 'Local'} → ${partyState || 'Unknown'}`;
+          }
+        }
+
+        invoice.items.forEach(r => {
+          r.amount = round2(r.qty * r.rate);
+          const g = round2(r.amount * (r.gst/100));
+          sub += r.amount;
+          gst += g;
+          
+          if (isSameState) { 
+            cgst += round2(g/2); 
+            sgst += round2(g/2); 
+          } else { 
+            igst += g; 
+          }
+        });
+
+        sub = round2(sub); gst = round2(gst);
+        cgst = round2(cgst); sgst = round2(sgst); igst = round2(igst);
+
+        const grand = round2(sub + gst + invoice.extra + invoice.round);
+
+        el('subTotal').textContent = money(sub);
+        el('gstTotal').textContent = money(gst);
+        el('extraTotal').textContent = money(invoice.extra + invoice.round);
+        el('grandTotal').textContent = money(grand);
+        el('cgstTotal').textContent = money(cgst);
+        el('sgstTotal').textContent = money(sgst);
+        el('igstTotal').textContent = money(igst);
+        el('amountWords').textContent = toWords(Math.round(grand)) + ' Only';
+
+        syncPrintTotals();
+      }
+
+      // Print sync helpers
+      function syncPrintMeta(){
+        setText('p_companyName', company.name || 'Your Company');
+        setText('p_companyAddr', company.address || '');
+        setText('p_companyGST', company.gstin || '-');
+        setText('p_companyState', company.state || '-');
+        setText('p_companyPhone', company.phone || '-');
+        setText('p_companyEmail', company.email || '-');
+
+        setText('p_invNo', invoice.number || '-');
+        setText('p_invDate', formatDateDMY(invoice.date));
+        setText('p_place', (invoice.place || '').toUpperCase() || '-');
+
+        setText('p_partyName', invoice.party.name || '-');
+        setText('p_partyAddr', invoice.party.address || '-');
+        setText('p_partyGST', invoice.party.gstin || '-');
+        setText('p_partyState', (invoice.party.state || '').toUpperCase() || '-');
+        setText('p_partyPhone', invoice.party.phone || '-');
+        setText('p_notes', invoice.notes || '-');
+        setText('p_signCompany', company.name || 'Your Company');
+      }
+
+      function syncPrintItems(){
+        generateMultiPageInvoice();
+      }
+
+      function generateMultiPageInvoice(){
+        const itemsPerPage = 10;
+        const allItems = invoice.items || [];
+        const totalPages = Math.max(1, Math.ceil(allItems.length / itemsPerPage));
+        
+        const printRoot = el('printA4Root');
+        printRoot.innerHTML = '';
+
+        const companyState = (company.state || '').toUpperCase().trim();
+        const partyState = (invoice.party.state || '').toUpperCase().trim();
+        const intra = companyState && partyState && companyState === partyState;
+        const taxRegimeLabel = intra ? 'Intra-State (CGST + SGST)' : 'Inter-State (IGST)';
+        const formattedDate = formatDateDMY(invoice.date);
+
+        const companyStateObj = indianStates.find(s => s.code.toUpperCase() === companyState);
+        const companyStateDisplay = companyStateObj ? `${companyStateObj.name} (${companyStateObj.code})` : (companyState || '-');
+
+        const partyStateObj = indianStates.find(s => s.code.toUpperCase() === partyState);
+        const partyStateDisplay = partyStateObj ? `${partyStateObj.name} (${partyStateObj.code})` : (partyState || '-');
+        
+        for (let pageNum = 0; pageNum < totalPages; pageNum++) {
+          const startIdx = pageNum * itemsPerPage;
+          const endIdx = Math.min(startIdx + itemsPerPage, allItems.length);
+          const pageItems = allItems.slice(startIdx, endIdx);
+          const isLastPage = pageNum === totalPages - 1;
+          
+          const pageDiv = document.createElement('div');
+          pageDiv.className = 'paper-a4';
+          pageDiv.style.fontFamily = "'Segoe UI', Roboto, Arial, sans-serif";
+          pageDiv.style.color = '#0f172a';
+          
+          let pageSubTotal = 0;
+          let pageGstTotal = 0;
+          
+          pageItems.forEach(r => {
+            const amt = round2((r.qty || 0) * (r.rate || 0));
+            const gst = round2(amt * ((r.gst || 0) / 100));
+            pageSubTotal += amt;
+            pageGstTotal += gst;
+          });
+          
+          let totalSubTotal = 0, totalCGST = 0, totalSGST = 0, totalIGST = 0;
+          if (isLastPage) {
+            allItems.forEach(r => {
+              const amt = round2((r.qty || 0) * (r.rate || 0));
+              const gst = round2(amt * ((r.gst || 0) / 100));
+              totalSubTotal += amt;
+              if (intra) {
+                totalCGST += round2(gst / 2);
+                totalSGST += round2(gst / 2);
+              } else {
+                totalIGST += gst;
+              }
+            });
+          }
+
+          totalSubTotal = round2(totalSubTotal);
+          totalCGST = round2(totalCGST);
+          totalSGST = round2(totalSGST);
+          totalIGST = round2(totalIGST);
+          const extraAmt = round2(invoice.extra || 0);
+          const roundAmt = round2(invoice.round || 0);
+          const finalGrand = round2(totalSubTotal + totalCGST + totalSGST + totalIGST + extraAmt + roundAmt);
+
+          const hasBank = company.bankName || company.accountNo || company.ifsc || company.branch;
+
+          pageDiv.innerHTML = `
+            <!-- Top Statutory Header Bar -->
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 6px; margin-bottom: 10px;">
+              <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #334155;">
+                GST Compliant Commercial Document
+              </div>
+              <div style="font-size: 15px; font-weight: 900; letter-spacing: 0.12em; color: #0f172a;">
+                TAX INVOICE
+              </div>
+              <div style="font-size: 10px; font-weight: 700; color: #334155;">
+                ORIGINAL FOR RECIPIENT
+              </div>
+            </div>
+
+            <!-- Supplier & Invoice Metadata Box -->
+            <div style="display: grid; grid-template-columns: 1.35fr 1fr; border: 1.5px solid #0f172a; margin-bottom: 10px;">
+              <!-- Left: Supplier Details -->
+              <div style="padding: 10px 12px; border-right: 1.5px solid #0f172a;">
+                <div style="font-size: 19px; font-weight: 800; color: #0f172a; line-height: 1.2; margin-bottom: 4px;">
+                  ${escapeHtml(company.name || 'Your Company')}
+                </div>
+                <div style="font-size: 11px; color: #334155; line-height: 1.35; margin-bottom: 6px;">
+                  ${escapeHtml(company.address || 'Company Address')}
+                </div>
+                <table style="width: 100%; border: none; font-size: 10.5px; color: #0f172a;">
+                  <tr>
+                    <td style="border: none; background: transparent; padding: 1px 0; width: 65px; font-weight: 700;">GSTIN:</td>
+                    <td style="border: none; background: transparent; padding: 1px 0; font-weight: 700; letter-spacing: 0.03em;">${escapeHtml(company.gstin || '-')}</td>
+                  </tr>
+                  <tr>
+                    <td style="border: none; background: transparent; padding: 1px 0; font-weight: 700;">State:</td>
+                    <td style="border: none; background: transparent; padding: 1px 0;">${escapeHtml(companyStateDisplay)}</td>
+                  </tr>
+                  <tr>
+                    <td style="border: none; background: transparent; padding: 1px 0; font-weight: 700;">Contact:</td>
+                    <td style="border: none; background: transparent; padding: 1px 0;">${escapeHtml(company.phone || '-')}${company.email ? ' | ' + escapeHtml(company.email) : ''}</td>
+                  </tr>
+                </table>
+              </div>
+
+              <!-- Right: Invoice Details -->
+              <div style="padding: 0; display: flex; flex-direction: column; justify-content: space-between; background: #f8fafc;">
+                <table style="width: 100%; border: none; font-size: 11px; border-collapse: collapse;">
+                  <tr>
+                    <td style="border: none; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; background: #f1f5f9; padding: 6px 8px; font-weight: 700; width: 44%; color: #334155;">Invoice No.</td>
+                    <td style="border: none; border-bottom: 1px solid #cbd5e1; background: #ffffff; padding: 6px 8px; font-weight: 800; font-size: 12px; color: #0f172a;">${escapeHtml(invoice.number || '-')}</td>
+                  </tr>
+                  <tr>
+                    <td style="border: none; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; background: #f1f5f9; padding: 6px 8px; font-weight: 700; color: #334155;">Invoice Date</td>
+                    <td style="border: none; border-bottom: 1px solid #cbd5e1; background: #ffffff; padding: 6px 8px; font-weight: 700; color: #0f172a;">${escapeHtml(formattedDate)}</td>
+                  </tr>
+                  <tr>
+                    <td style="border: none; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; background: #f1f5f9; padding: 6px 8px; font-weight: 700; color: #334155;">Place of Supply</td>
+                    <td style="border: none; border-bottom: 1px solid #cbd5e1; background: #ffffff; padding: 6px 8px; font-weight: 600; color: #0f172a;">${escapeHtml((invoice.place || '').toUpperCase() || '-')}</td>
+                  </tr>
+                  <tr>
+                    <td style="border: none; border-right: 1px solid #cbd5e1; background: #f1f5f9; padding: 6px 8px; font-weight: 700; color: #334155;">Tax Regime</td>
+                    <td style="border: none; background: #ffffff; padding: 6px 8px; font-weight: 600; font-size: 10px; color: #0f172a;">${taxRegimeLabel}</td>
+                  </tr>
+                </table>
+                ${totalPages > 1 ? `
+                  <div style="background: #0f172a; color: #ffffff; text-align: center; font-size: 10px; font-weight: 700; padding: 3px 6px; letter-spacing: 0.05em;">
+                    PAGE ${pageNum + 1} OF ${totalPages}
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- Billed To / Receiver Details Box -->
+            <div style="border: 1.5px solid #0f172a; margin-bottom: 10px;">
+              <div style="background: #e2e8f0; border-bottom: 1px solid #0f172a; padding: 4px 10px; font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #0f172a;">
+                Billed To / Receiver Details
+              </div>
+              <div style="padding: 8px 12px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px;">
+                <div>
+                  <div style="font-size: 13.5px; font-weight: 800; color: #0f172a; margin-bottom: 2px;">${escapeHtml(invoice.party.name || '-')}</div>
+                  <div style="font-size: 11px; color: #334155; line-height: 1.35;">${escapeHtml(invoice.party.address || '-')}</div>
+                </div>
+                <div style="font-size: 10.5px; line-height: 1.5; border-left: 1px solid #cbd5e1; padding-left: 10px;">
+                  <div><strong>GSTIN / UIN:</strong> <span style="font-weight: 700;">${escapeHtml(invoice.party.gstin || 'Unregistered')}</span></div>
+                  <div><strong>State:</strong> ${escapeHtml(partyStateDisplay)}</div>
+                  <div><strong>Phone:</strong> ${escapeHtml(invoice.party.phone || '-')}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Line Items Table -->
+            <div style="margin-bottom: 10px;">
+              <table style="width: 100%; border: 1.5px solid #0f172a; border-collapse: collapse; font-size: 10.5px;">
+                <thead>
+                  <tr style="background: #0f172a; color: #ffffff;">
+                    <th style="text-align: center; padding: 6px 4px; border-right: 1px solid #475569; font-weight: 700; width: 5%; background: #0f172a; color: #fff;">#</th>
+                    <th style="text-align: left; padding: 6px 8px; border-right: 1px solid #475569; font-weight: 700; width: 32%; background: #0f172a; color: #fff;">Description of Goods / Services</th>
+                    <th style="text-align: center; padding: 6px 4px; border-right: 1px solid #475569; font-weight: 700; width: 10%; background: #0f172a; color: #fff;">HSN/SAC</th>
+                    <th style="text-align: right; padding: 6px 6px; border-right: 1px solid #475569; font-weight: 700; width: 8%; background: #0f172a; color: #fff;">Qty</th>
+                    <th style="text-align: right; padding: 6px 6px; border-right: 1px solid #475569; font-weight: 700; width: 11%; background: #0f172a; color: #fff;">Rate (₹)</th>
+                    <th style="text-align: right; padding: 6px 6px; border-right: 1px solid #475569; font-weight: 700; width: 12%; background: #0f172a; color: #fff;">Taxable (₹)</th>
+                    <th style="text-align: center; padding: 6px 4px; border-right: 1px solid #475569; font-weight: 700; width: 7%; background: #0f172a; color: #fff;">GST</th>
+                    <th style="text-align: right; padding: 6px 8px; font-weight: 700; width: 15%; background: #0f172a; color: #fff;">Total (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${pageItems.map((r, i) => {
+                    const taxable = round2((r.qty || 0) * (r.rate || 0));
+                    const gstAmt = round2(taxable * ((r.gst || 0) / 100));
+                    const lineTotal = round2(taxable + gstAmt);
+                    const rowBg = i % 2 === 0 ? '#ffffff' : '#f8fafc';
+                    return `
+                      <tr>
+                        <td style="padding: 6px 4px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; text-align: center; font-weight: 600; background: ${rowBg};">${startIdx + i + 1}</td>
+                        <td style="padding: 6px 8px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; font-weight: 600; color: #0f172a; background: ${rowBg};">${escapeHtml(r.name)}</td>
+                        <td style="padding: 6px 4px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; text-align: center; color: #334155; background: ${rowBg};">${escapeHtml(r.hsn || '-')}</td>
+                        <td style="padding: 6px 6px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; text-align: right; background: ${rowBg};">${Number(r.qty || 0).toFixed(2)}</td>
+                        <td style="padding: 6px 6px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; text-align: right; background: ${rowBg};">${Number(r.rate || 0).toFixed(2)}</td>
+                        <td style="padding: 6px 6px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; text-align: right; font-weight: 600; background: ${rowBg};">${taxable.toFixed(2)}</td>
+                        <td style="padding: 6px 4px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; text-align: center; color: #334155; background: ${rowBg};">${Number(r.gst || 0)}%</td>
+                        <td style="padding: 6px 8px; border-bottom: 1px solid #cbd5e1; text-align: right; font-weight: 700; color: #0f172a; background: ${rowBg};">${lineTotal.toFixed(2)}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                  ${pageItems.length < itemsPerPage ? Array(itemsPerPage - pageItems.length).fill(0).map((_, idx) => {
+                    const rowBg = (pageItems.length + idx) % 2 === 0 ? '#ffffff' : '#f8fafc';
+                    return `
+                      <tr>
+                        <td style="padding: 6px 4px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #cbd5e1; background: ${rowBg};">&nbsp;</td>
+                        <td style="padding: 6px 8px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #cbd5e1; background: ${rowBg};">&nbsp;</td>
+                        <td style="padding: 6px 4px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #cbd5e1; background: ${rowBg};">&nbsp;</td>
+                        <td style="padding: 6px 6px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #cbd5e1; background: ${rowBg};">&nbsp;</td>
+                        <td style="padding: 6px 6px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #cbd5e1; background: ${rowBg};">&nbsp;</td>
+                        <td style="padding: 6px 6px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #cbd5e1; background: ${rowBg};">&nbsp;</td>
+                        <td style="padding: 6px 4px; border-bottom: 1px solid #e2e8f0; border-right: 1px solid #cbd5e1; background: ${rowBg};">&nbsp;</td>
+                        <td style="padding: 6px 8px; border-bottom: 1px solid #e2e8f0; background: ${rowBg};">&nbsp;</td>
+                      </tr>
+                    `;
+                  }).join('') : ''}
+                </tbody>
+              </table>
+            </div>
+
+            ${isLastPage ? `
+            <!-- Summary, Words, Bank & Tax Totals -->
+            <div style="display: grid; grid-template-columns: 1.25fr 1fr; border: 1.5px solid #0f172a; margin-bottom: 10px;">
+              <!-- Left Column: Amount in Words, Bank Details, Notes -->
+              <div style="border-right: 1.5px solid #0f172a; display: flex; flex-direction: column; justify-content: space-between;">
+                <div style="padding: 8px 10px; border-bottom: 1px solid #cbd5e1; background: #f8fafc;">
+                  <div style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #475569; margin-bottom: 2px;">Total Invoice Amount (In Words)</div>
+                  <div style="font-size: 11px; font-weight: 800; color: #0f172a;">INR ${toWords(Math.round(finalGrand)) + ' Only'}</div>
+                </div>
+
+                <div style="padding: 8px 10px; border-bottom: 1px solid #cbd5e1;">
+                  <div style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #475569; margin-bottom: 3px;">Company Bank Details</div>
+                  ${hasBank ? `
+                    <div style="font-size: 10.5px; line-height: 1.45; color: #0f172a;">
+                      <div><strong>Bank Name:</strong> ${escapeHtml(company.bankName || '-')}</div>
+                      <div><strong>A/c Number:</strong> <span style="font-weight: 700;">${escapeHtml(company.accountNo || '-')}</span></div>
+                      <div><strong>IFSC Code:</strong> <span style="font-weight: 700;">${escapeHtml(company.ifsc || '-')}</span> &nbsp;|&nbsp; <strong>Branch:</strong> ${escapeHtml(company.branch || '-')}</div>
+                    </div>
+                  ` : `
+                    <div style="font-size: 10px; color: #64748b;">Bank details not configured in Settings.</div>
+                  `}
+                </div>
+
+                <div style="padding: 8px 10px; flex: 1;">
+                  <div style="font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #475569; margin-bottom: 2px;">Remarks / Terms</div>
+                  <div style="font-size: 10px; color: #334155; line-height: 1.35;">${escapeHtml(invoice.notes || 'Goods once sold will not be taken back.')}</div>
+                </div>
+              </div>
+
+              <!-- Right Column: Financial & GST Breakdown -->
+              <div style="background: #ffffff; display: flex; flex-direction: column; justify-content: space-between;">
+                <table style="width: 100%; border: none; font-size: 11px; border-collapse: collapse;">
+                  <tr>
+                    <td style="border: none; border-bottom: 1px solid #e2e8f0; background: #fff; padding: 6px 10px; color: #334155; font-weight: 600;">Taxable Value</td>
+                    <td style="border: none; border-bottom: 1px solid #e2e8f0; background: #fff; padding: 6px 10px; text-align: right; font-weight: 700; color: #0f172a;">₹${totalSubTotal.toFixed(2)}</td>
+                  </tr>
+                  ${intra ? `
+                    <tr>
+                      <td style="border: none; border-bottom: 1px solid #e2e8f0; background: #fff; padding: 5px 10px; color: #334155;">CGST Output</td>
+                      <td style="border: none; border-bottom: 1px solid #e2e8f0; background: #fff; padding: 5px 10px; text-align: right; font-weight: 600;">₹${totalCGST.toFixed(2)}</td>
+                    </tr>
+                    <tr>
+                      <td style="border: none; border-bottom: 1px solid #e2e8f0; background: #fff; padding: 5px 10px; color: #334155;">SGST Output</td>
+                      <td style="border: none; border-bottom: 1px solid #e2e8f0; background: #fff; padding: 5px 10px; text-align: right; font-weight: 600;">₹${totalSGST.toFixed(2)}</td>
+                    </tr>
+                  ` : `
+                    <tr>
+                      <td style="border: none; border-bottom: 1px solid #e2e8f0; background: #fff; padding: 5px 10px; color: #334155;">IGST Output</td>
+                      <td style="border: none; border-bottom: 1px solid #e2e8f0; background: #fff; padding: 5px 10px; text-align: right; font-weight: 600;">₹${totalIGST.toFixed(2)}</td>
+                    </tr>
+                  `}
+                  ${extraAmt !== 0 ? `
+                    <tr>
+                      <td style="border: none; border-bottom: 1px solid #e2e8f0; background: #fff; padding: 5px 10px; color: #334155;">Additional Charges</td>
+                      <td style="border: none; border-bottom: 1px solid #e2e8f0; background: #fff; padding: 5px 10px; text-align: right; font-weight: 600;">₹${extraAmt.toFixed(2)}</td>
+                    </tr>
+                  ` : ''}
+                  <tr>
+                    <td style="border: none; border-bottom: 1px solid #cbd5e1; background: #fff; padding: 5px 10px; color: #334155;">Round Off</td>
+                    <td style="border: none; border-bottom: 1px solid #cbd5e1; background: #fff; padding: 5px 10px; text-align: right; font-weight: 600;">${roundAmt >= 0 ? '+' : ''}₹${roundAmt.toFixed(2)}</td>
+                  </tr>
+                </table>
+
+                <div style="background: #0f172a; color: #ffffff; padding: 9px 10px; display: flex; justify-content: space-between; align-items: center;">
+                  <span style="font-size: 12px; font-weight: 800; letter-spacing: 0.05em;">GRAND TOTAL</span>
+                  <span style="font-size: 15px; font-weight: 900;">₹${finalGrand.toFixed(2)}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Statutory Declaration & Signatory Footer -->
+            <div style="display: grid; grid-template-columns: 1.4fr 1fr; border: 1.5px solid #0f172a; padding: 8px 12px; align-items: end;">
+              <div style="font-size: 9.5px; line-height: 1.4; color: #334155; padding-right: 12px;">
+                <div style="font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 2px;">Declaration</div>
+                <div>We declare that this invoice shows the actual price of the goods/services described and that all particulars are true and correct. Subject to local jurisdiction.</div>
+              </div>
+              <div style="text-align: right; border-left: 1px solid #cbd5e1; padding-left: 12px;">
+                <div style="font-size: 10.5px; color: #0f172a;">For <strong>${escapeHtml(company.name || 'Your Company')}</strong></div>
+                <div style="margin-top: 32px; border-top: 1px solid #0f172a; display: inline-block; padding-top: 3px; min-width: 140px; font-size: 10px; font-weight: 700; color: #334155;">Authorised Signatory</div>
+              </div>
+            </div>
+            ` : `
+            <!-- Continuation Page Footer -->
+            <div style="border: 1.5px solid #0f172a; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; background: #f8fafc;">
+              <div style="font-size: 11px; color: #334155;">
+                <strong>Page ${pageNum + 1} Subtotal:</strong> Taxable ₹${pageSubTotal.toFixed(2)} | GST ₹${pageGstTotal.toFixed(2)} | Page Total ₹${round2(pageSubTotal + pageGstTotal).toFixed(2)}
+              </div>
+              <div style="font-size: 11px; font-weight: 700; color: #0f172a;">
+                Continued on Page ${pageNum + 2}...
+              </div>
+            </div>
+            `}
+          `;
+          
+          printRoot.appendChild(pageDiv);
+        }
+      }
+
+      function syncPrintTotals(){
+        const getNum = (id) => parseFloat((el(id)?.textContent || '0').replace(/[₹,]/g,'')) || 0;
+        setText('p_sub', money(getNum('subTotal')));
+        setText('p_cgst', money(getNum('cgstTotal')));
+        setText('p_sgst', money(getNum('sgstTotal')));
+        setText('p_igst', money(getNum('igstTotal')));
+        setText('p_extra', money(getNum('extraTotal')));
+        setText('p_grand', money(getNum('grandTotal')));
+        setText('p_words', el('amountWords')?.textContent || 'Zero Rupees Only');
+      }
+
+      function syncPrintAll(){
+        syncPrintMeta();
+        syncPrintItems();
+        syncPrintTotals();
+      }
+
+      // Saved Invoices
+      function getFilteredInvoices(){
+        const partyId = el('savedPartyFilter').value;
+        const from = el('savedFrom').value;
+        const to = el('savedTo').value;
+        const q = (el('savedSearch').value || '').toLowerCase();
+        
+        return (invoices || [])
+          .filter(inv => (!partyId || inv.party?.id === partyId))
+          .filter(inv => (!from || inv.date >= from) && (!to || inv.date <= to))
+          .filter(inv => (inv.number || '').toLowerCase().includes(q));
+      }
+
+      function calcInvoiceTotal(inv){
+        const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+        let sub=0, gst=0;
+        (inv.items || []).forEach(r => {
+          const amt = r2((r.qty||0) * (r.rate||0));
+          sub += amt;
+          gst += r2(amt * ((r.gst||0)/100));
+        });
+        return r2(sub + gst + (inv.extra||0) + (inv.round||0));
+      }
+
+      function renderSavedFilters(){
+        el('savedFrom').value = '';
+        el('savedTo').value = '';
+        el('savedPartyInput').value = '';
+        el('savedPartyFilter').value = '';
+      }
+
+      function renderSavedInline(){
+        const grid = el('savedInvoicesGrid');
+        grid.innerHTML = '';
+        const list = getFilteredInvoices().slice(0, 100);
+        
+        if (list.length === 0) {
+          const totalInvoices = (invoices || []).length;
+          grid.innerHTML = `
+            <div class="col-span-full py-12 text-center">
+              <div class="text-slate-400 text-lg mb-2">📄</div>
+              <div class="text-slate-500">
+                ${totalInvoices === 0 ? 
+                  'No invoices found. Create your first invoice!' : 
+                  `No invoices match your filters (${totalInvoices} total invoices available)`
+                }
+              </div>
+              ${totalInvoices === 0 ? 
+                '<button onclick="document.querySelector(\'[data-tab=tab-invoice]\').click()" class="mt-3 px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-black transition">Create Invoice</button>' : 
+                '<button id="clearSavedFilterBtn" class="mt-3 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">Show All Invoices</button>'
+              }
+            </div>
+          `;
+          const clearBtn = el('clearSavedFilterBtn');
+          if (clearBtn) {
+            clearBtn.addEventListener('click', () => {
+              el('savedFrom').value = '';
+              el('savedTo').value = '';
+              el('savedSearch').value = '';
+              el('savedPartyFilter').value = '';
+              el('savedPartyInput').value = '';
+              renderSavedInline();
+            });
+          }
+          return;
+        }
+
+        list.forEach((inv) => {
+          const total = calcInvoiceTotal(inv);
+          const card = document.createElement('div');
+          card.className = 'glass rounded-xl p-4 shadow-soft hover:shadow-lg transition-shadow border border-white/20';
+          card.innerHTML = `
+            <div class="flex items-start justify-between mb-3">
+              <div>
+                <div class="font-semibold text-slate-900 text-lg">${escapeHtml(inv.number || '-')}</div>
+                <div class="text-slate-600 text-sm">${escapeHtml(formatDateDMY(inv.date))}</div>
+              </div>
+              <div class="text-right">
+                <div class="font-bold text-slate-900 text-lg">${money(total)}</div>
+                <div class="text-slate-500 text-xs">${(inv.items || []).length} items</div>
+              </div>
+            </div>
+            
+            <div class="mb-4">
+              <div class="font-medium text-slate-900 mb-1">${escapeHtml(inv.party?.name || '-')}</div>
+              <div class="text-xs text-slate-500 space-y-0.5">
+                <div>GSTIN: ${escapeHtml(inv.party?.gstin || '-')}</div>
+                <div>State: ${escapeHtml(inv.party?.state || '-')}</div>
+                ${inv.party?.phone ? `<div>Phone: ${escapeHtml(inv.party.phone)}</div>` : ''}
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button class="load flex-1 px-3 py-2 rounded-lg bg-slate-900 text-white text-sm hover:bg-black transition" data-id="${inv.id}">Load</button>
+              <button class="print flex-1 px-3 py-2 rounded-lg bg-emerald-600 text-white text-sm hover:bg-emerald-700 transition" data-id="${inv.id}">Print</button>
+              <button class="del px-3 py-2 rounded-lg bg-red-600 text-white text-sm hover:bg-red-700 transition" data-id="${inv.id}">🗑️</button>
+            </div>
+          `;
+          grid.appendChild(card);
+        });
+
+        grid.querySelectorAll('.load').forEach(b => b.addEventListener('click', () => {
+          const inv = invoices.find(x => x.id === b.dataset.id);
+          if (inv){ 
+            invoice = JSON.parse(JSON.stringify(inv)); 
+            document.querySelector('[data-tab="tab-invoice"]').click();
+            renderInvoiceAll(); 
+            toast('Invoice loaded to editor'); 
+          }
+        }));
+        
+        grid.querySelectorAll('.print').forEach(b => b.addEventListener('click', () => {
+          const inv = invoices.find(x => x.id === b.dataset.id);
+          if (inv){ 
+            const currentInvoice = JSON.parse(JSON.stringify(invoice));
+            invoice = JSON.parse(JSON.stringify(inv)); 
+            syncPrintAll(); 
+            printInvoiceNow();
+            invoice = currentInvoice;
+            syncPrintAll();
+          }
+        }));
+        
+        grid.querySelectorAll('.del').forEach(b => b.addEventListener('click', () => {
+          const invoiceId = b.dataset.id;
+          const invoiceToDelete = invoices.find(inv => inv.id === invoiceId);
+          openConfirmModal({
+            title: 'Delete Invoice',
+            message: `Delete invoice "${invoiceToDelete?.number || ''}" permanently?`,
+            confirmText: 'Delete',
+            onConfirm: () => {
+              invoices = invoices.filter(x => x.id !== invoiceId);
+              writeLS(LS_KEYS.invoices, invoices);
+              renderSavedInline();
+              updateDataStats();
+              toast('Invoice deleted');
+              if (googleSheetsConfig.connected && googleSheetsConfig.instantSync && invoiceToDelete) {
+                queueInstantSync('delete_invoice', { id: invoiceId });
+              }
+            }
+          });
+        }));
+      }
+
+      function renderInvoiceAll(){
+        renderCompanyDisplay();
+        renderInvoiceMeta();
+        renderInvoiceItems();
+        recalcTotals();
+        syncPrintAll();
+        updateInvoiceNumberField();
+      }
+
+      // Save invoice
+      function saveInvoice(){
+        const data = JSON.parse(JSON.stringify(invoice));
+        if(!data.number){ toast('⚠️ Invoice number is required'); return; }
+        if(!data.party.name){ toast('⚠️ Select a party or enter party name'); return; }
+        
+        const idx = invoices.findIndex(inv => inv.id === data.id);
+        const isNewInvoice = idx < 0;
+        
+        if (idx >= 0) invoices[idx] = data; else invoices.unshift(data);
+        writeLS(LS_KEYS.invoices, invoices);
+        renderSavedInline();
+        updateDataStats();
+        
+        toast(`✅ Invoice ${data.number} saved!`);
+        
+        // Open Print Preview or Print Window
+        syncPrintAll();
+        openPrintPreview();
+        
+        if (isNewInvoice) {
+          invoice = createBlankInvoice();
+          isManualRoundEdit = false;
+          renderInvoiceAll();
+          
+          const partySearchInput = el('invoicePartySearch');
+          if (partySearchInput) partySearchInput.value = '';
+          const itemSearchInput = el('invoiceItemSearch');
+          if (itemSearchInput) itemSearchInput.value = '';
+        }
+        
+        if (googleSheetsConfig.connected && googleSheetsConfig.instantSync) {
+          queueInstantSync(idx >= 0 ? 'update_invoice' : 'create_invoice', data);
+        } else if (googleSheetsConfig.connected && googleSheetsConfig.autoSync) {
+          setTimeout(() => syncToCloud(), 1000);
+        }
+      }
+
+      // Print Styles & Window
+      function basePrintStyles(){
+        return `
+          <style>
+            @media print {
+              @page { 
+                margin: 0.4in; 
+                size: A4 portrait; 
+                -webkit-print-color-adjust: exact;
+                color-adjust: exact;
+              }
+              body { 
+                margin: 0; 
+                padding: 0; 
+                -webkit-print-color-adjust: exact;
+                color-adjust: exact;
+                font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial !important;
+              }
+              .paper-a4 { 
+                width: 100% !important; 
+                max-width: 100% !important;
+                margin: 0 !important; 
+                border: 2px solid #000 !important; 
+                padding: 16px !important; 
+                box-shadow: none !important;
+                page-break-after: always;
+                box-sizing: border-box !important;
+                min-height: auto !important;
+                background: #fff !important;
+              }
+              .paper-a4:last-child { page-break-after: auto; }
+            }
+            body{
+              font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; 
+              background:#fff; color:#000; margin: 0; padding: 8px; line-height: 1.4;
+            }
+            .paper-a4{
+              width: 210mm; max-width: 210mm; min-height: 297mm;
+              margin: 0 auto 8px auto; padding: 16px; border: 2px solid #000; 
+              box-sizing: border-box; background: #fff; page-break-after: always;
+            }
+            .paper-a4:last-child { page-break-after: auto; }
+            table{ border-collapse: collapse; width:100%; border: 2px solid #000; }
+            th { border-bottom: 2px solid #000; border-right: 1px solid #ccc; background-color: #e2e8f0; }
+            td { border-bottom: 1px solid #ccc; border-right: 1px solid #ccc; background-color: #fff; }
+            tr:nth-child(even) td { background-color: #f8fafc; }
+            .p-tag{ display:inline-block; padding:3px 6px; border:1px solid #000; border-radius:4px; font-size:10px; background: #f8fafc; }
+            .bg-slate-50 { background-color: #f8fafc; }
+            .bg-slate-100 { background-color: #f1f5f9; }
+            .bg-slate-200 { background-color: #e2e8f0; }
+            .section-outer { border: 2px solid #000; border-radius: 0.375rem; background-color: #f8fafc; }
+            .border { border: 1px solid #000; }
+            .border-2 { border: 2px solid #000; }
+            .border-b { border-bottom: 1px solid #000; }
+            .border-b-2 { border-bottom: 2px solid #000; }
+            .border-t { border-top: 1px solid #000; }
+            .border-t-2 { border-top: 2px solid #000; }
+            .rounded-lg { border-radius: 0.375rem; }
+            .font-black { font-weight: 900; }
+            .font-bold { font-weight: 700; }
+            .font-medium { font-weight: 500; }
+            .text-center { text-align: center; }
+            .text-right { text-align: right; }
+            .text-left { text-align: left; }
+            .grid { display: grid; }
+            .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .grid-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+            .gap-6 { gap: 1rem; } .gap-4 { gap: 0.75rem; } .gap-3 { gap: 0.5rem; } .gap-2 { gap: 0.375rem; }
+            .mb-6 { margin-bottom: 1rem; } .mb-4 { margin-bottom: 0.75rem; } .mb-3 { margin-bottom: 0.5rem; } .mb-2 { margin-bottom: 0.375rem; } .mb-1 { margin-bottom: 0.25rem; }
+            .mt-12 { margin-top: 2rem; } .mt-8 { margin-top: 1.5rem; } .mt-6 { margin-top: 1rem; } .mt-4 { margin-top: 0.75rem; } .mt-3 { margin-top: 0.5rem; } .mt-2 { margin-top: 0.375rem; } .mt-1 { margin-top: 0.25rem; }
+            .pt-4 { padding-top: 0.75rem; } .pt-3 { padding-top: 0.5rem; } .pt-2 { padding-top: 0.375rem; } .pt-1 { padding-top: 0.25rem; }
+            .p-4 { padding: 0.75rem; } .p-3 { padding: 0.5rem; } .p-2 { padding: 0.375rem; }
+            .px-3 { padding-left: 0.5rem; padding-right: 0.5rem; } .px-2 { padding-left: 0.375rem; padding-right: 0.375rem; }
+            .py-3 { padding-top: 0.5rem; padding-bottom: 0.5rem; } .py-2\\.5 { padding-top: 0.625rem; padding-bottom: 0.625rem; } .py-2 { padding-top: 0.375rem; padding-bottom: 0.375rem; } .py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+            .pb-1 { padding-bottom: 0.25rem; }
+            .flex { display: flex; } .items-start { align-items: flex-start; } .items-end { align-items: flex-end; } .justify-between { justify-content: space-between; } .flex-1 { flex: 1 1 0%; } .flex-shrink-0 { flex-shrink: 0; } .ml-6 { margin-left: 1rem; }
+            .text-\\[9px\\] { font-size: 9px; } .text-\\[10px\\] { font-size: 10px; } .text-\\[11px\\] { font-size: 11px; } .text-\\[12px\\] { font-size: 12px; } .text-\\[13px\\] { font-size: 13px; } .text-\\[14px\\] { font-size: 14px; } .text-\\[15px\\] { font-size: 15px; } .text-\\[16px\\] { font-size: 16px; } .text-\\[22px\\] { font-size: 22px; } .text-\\[24px\\] { font-size: 24px; } .text-\\[28px\\] { font-size: 28px; }
+          </style>
+        `;
+      }
+
+      function openPrintWindow(title, innerHtml){
+        const win = window.open('', '_blank');
+        if(!win){ toast('⚠️ Please allow popups in your browser to print'); return; }
+        const html = `
+          <!DOCTYPE html><html><head>
+            <meta charset="utf-8">
+            <title>${escapeHtml(title || 'Print')}</title>
+            ${basePrintStyles()}
+          </head><body>${innerHtml}</body></html>
+        `;
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+        win.onload = () => {
+          try {
+            win.focus();
+            setTimeout(() => { win.print(); }, 150);
+          } catch(e) {}
+        };
+      }
+
+      function openPrintPreview(){
+        syncPrintAll();
+        const preview = el('previewCanvas');
+        preview.innerHTML = el('printA4Root').innerHTML;
+        
+        const papers = preview.querySelectorAll('.paper-a4');
+        let zoom = window.innerWidth < 640 ? 0.42 : 0.8;
+        
+        const applyZoom = () => {
+          papers.forEach(paper => {
+            paper.style.transformOrigin = 'top center';
+            paper.style.transform = `scale(${zoom})`;
+            paper.style.marginBottom = `${20 * zoom}px`;
+          });
+        };
+        
+        const getZoomLimits = () => {
+          const isMobile = window.innerWidth < 640;
+          return { min: isMobile ? 0.25 : 0.5, max: isMobile ? 1.0 : 1.5, step: 0.1 };
+        };
+        
+        el('zoomIn').onclick = () => { 
+          const limits = getZoomLimits();
+          zoom = Math.min(limits.max, zoom + limits.step); 
+          el('zoomLabel').textContent = Math.round(zoom*100)+'%'; 
+          applyZoom(); 
+        };
+        el('zoomOut').onclick = () => { 
+          const limits = getZoomLimits();
+          zoom = Math.max(limits.min, zoom - limits.step); 
+          el('zoomLabel').textContent = Math.round(zoom*100)+'%'; 
+          applyZoom(); 
+        };
+        
+        el('zoomLabel').textContent = Math.round(zoom*100)+'%'; 
+        applyZoom();
+
+        el('previewPrintBtn').onclick = printInvoiceNow;
+        const backdrop = el('previewModalBackdrop');
+        backdrop.classList.remove('hidden'); backdrop.classList.add('flex');
+        
+        const closePreview = () => { 
+          backdrop.classList.add('hidden'); 
+          backdrop.classList.remove('flex'); 
+          document.removeEventListener('keydown', handleKeydown);
+        };
+        
+        el('previewClose').onclick = closePreview;
+        backdrop.addEventListener('click', (e) => { 
+          if (e.target === backdrop) closePreview(); 
+        });
+        
+        const handleKeydown = (e) => {
+          if (e.key === 'Escape') closePreview();
+        };
+        document.addEventListener('keydown', handleKeydown);
+      }
+
+      function printInvoiceNow(){
+        syncPrintAll();
+        const html = el('printA4Root').innerHTML;
+        openPrintWindow(`Invoice ${invoice.number || ''}`, html);
+      }
+
+      function handlePrintList(){
+        const list = getFilteredInvoices();
+
+        setText('pl_companyName', company.name || 'Your Company');
+        setText('pl_companyAddr', company.address || '');
+        setText('pl_companyGST', company.gstin || '-');
+        setText('pl_companyState', company.state || '-');
+        setText('pl_companyPhone', company.phone || '-');
+        setText('pl_companyEmail', company.email || '-');
+        const now = new Date();
+        const todayDMY = `${String(now.getDate()).padStart(2,'0')}/${String(now.getMonth()+1).padStart(2,'0')}/${now.getFullYear()}`;
+        setText('pl_printedOn', todayDMY);
+        setText('pl_printDate', todayDMY);
+        setText('pl_signCompany', company.name || 'Your Company');
+
+        const partyId = el('savedPartyFilter').value;
+        const partyName = partyId ? (parties.find(p => p.id === partyId)?.name || 'All Parties') : 'All Parties';
+        setText('pl_party', partyName);
+        const from = el('savedFrom').value || '';
+        const to = el('savedTo').value || '';
+        const dateRange = (from && to) ? `${formatDateDMY(from)} to ${formatDateDMY(to)}` : (from ? `From ${formatDateDMY(from)}` : (to ? `Up to ${formatDateDMY(to)}` : 'All Dates'));
+        setText('pl_dateRange', dateRange);
+        const q = el('savedSearch').value?.trim() || '';
+        setText('pl_search', q);
+        const searchRow = el('pl_searchRow');
+        if (searchRow) searchRow.style.display = q ? 'block' : 'none';
+
+        const tbody = el('pl_rows');
+        const empty = el('pl_empty');
+        tbody.innerHTML = '';
+        let grand = 0;
+        let totalItems = 0;
+        
+        list.forEach((inv, i) => {
+          const tr = document.createElement('tr');
+          const total = calcInvoiceTotal(inv);
+          const itemCount = (inv.items || []).length;
+          grand += total;
+          totalItems += itemCount;
+          
+          const rowBg = i % 2 === 0 ? '#ffffff' : '#f8fafc';
+          tr.innerHTML = `
+            <td style="padding: 6px; text-align: center; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; font-weight: 500; font-size: 11px; background: ${rowBg};">${i+1}</td>
+            <td style="padding: 6px 8px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; font-weight: 700; color: #0f172a; font-size: 11px; background: ${rowBg};">${escapeHtml(inv.number || '-')}</td>
+            <td style="padding: 6px; text-align: center; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; color: #334155; font-size: 10.5px; font-weight: 600; background: ${rowBg};">${escapeHtml(formatDateDMY(inv.date))}</td>
+            <td style="padding: 6px 8px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; font-weight: 600; color: #0f172a; font-size: 11px; background: ${rowBg};">${escapeHtml(inv.party?.name || '-')}</td>
+            <td style="padding: 6px 8px; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; color: #334155; font-size: 10px; background: ${rowBg};">${escapeHtml(inv.party?.gstin || '-')}</td>
+            <td style="padding: 6px; text-align: center; border-bottom: 1px solid #cbd5e1; border-right: 1px solid #cbd5e1; font-weight: 500; font-size: 11px; background: ${rowBg};">${itemCount}</td>
+            <td style="padding: 6px 8px; text-align: right; border-bottom: 1px solid #cbd5e1; font-weight: 700; color: #0f172a; font-size: 11.5px; background: ${rowBg};">${money(total)}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+        
+        setText('pl_total', money(grand));
+        setText('pl_totalAmount', money(grand));
+        setText('pl_totalInvoices', list.length.toString());
+        setText('pl_totalItems', totalItems.toString());
+        const avgAmount = list.length > 0 ? grand / list.length : 0;
+        setText('pl_avgAmount', money(avgAmount));
+        empty.classList.toggle('hidden', list.length > 0);
+
+        const html = el('printListRoot').innerHTML;
+        openPrintWindow('Invoice Register - Sales Ledger', html);
+      }
+
+      // Searchable dropdown helper
+      function setupSearchDropdown({ input, dropdown, listFn, renderItem, onSelect }){
+        if (!input || !dropdown) return;
+        let itemsList = [];
+        let activeIndex = -1;
+
+        function render(q=''){
+          itemsList = listFn(q);
+          dropdown.innerHTML = itemsList.length
+            ? itemsList.map(renderItem).join('')
+            : '<div class="dd-item text-slate-500">No matches</div>';
+          dropdown.classList.remove('hidden');
+          activeIndex = itemsList.length ? 0 : -1;
+          updateActive();
+          dropdown.querySelectorAll('.dd-item').forEach((node, idx) => {
+            node.addEventListener('mouseenter', () => { activeIndex = idx; updateActive(); });
+            node.addEventListener('click', () => {
+              const id = node.getAttribute('data-id');
+              if (id) { onSelect(id); hide(); }
+            });
+          });
+        }
+        function hide(){ dropdown.classList.add('hidden'); }
+        function updateActive(){
+          dropdown.querySelectorAll('.dd-item').forEach((n,i) => n.classList.toggle('active', i === activeIndex));
+        }
+
+        input.addEventListener('input', e => render(e.target.value));
+        input.addEventListener('focus', e => render(e.target.value || ''));
+        input.addEventListener('keydown', e => {
+          if (dropdown.classList.contains('hidden')) return;
+          if (e.key === 'ArrowDown'){ e.preventDefault(); activeIndex = Math.min(activeIndex+1, (itemsList.length||1)-1); updateActive(); }
+          else if (e.key === 'ArrowUp'){ e.preventDefault(); activeIndex = Math.max(activeIndex-1, 0); updateActive(); }
+          else if (e.key === 'Enter'){ e.preventDefault();
+            const node = dropdown.querySelectorAll('.dd-item')[activeIndex];
+            const id = node?.getAttribute('data-id');
+            if (id) { onSelect(id); hide(); }
+          } else if (e.key === 'Escape'){ hide(); }
+        });
+        document.addEventListener('click', (e) => {
+          if (!input.parentElement.contains(e.target)) hide();
+        });
+      }
+
+      // Saved Party Filter
+      function setupSavedPartyFilter(){
+        const input = el('savedPartyInput');
+        const dropdown = el('savedPartyDropdown');
+        const hidden = el('savedPartyFilter');
+
+        function selectParty(id, name){
+          hidden.value = id || '';
+          input.value = name || '';
+          renderSavedInline();
+        }
+
+        const listFn = (q) => {
+          const ql = (q||'').toLowerCase();
+          const arr = parties.filter(p => [p.name,p.gstin,p.phone,p.state,(p.address||'')].join(' ').toLowerCase().includes(ql));
+          return [{ id: '', name: 'All Parties' }, ...arr];
+        };
+        const renderItem = p => `<div class="dd-item" data-id="${p.id}" data-name="${escapeHtml(p.name)}">${escapeHtml(p.name)}</div>`;
+
+        let itemsCache = [];
+        let activeIndex = -1;
+
+        function render(q=''){
+          itemsCache = listFn(q);
+          dropdown.innerHTML = itemsCache.length
+            ? itemsCache.map(renderItem).join('')
+            : '<div class="dd-item text-slate-500">No matches</div>';
+          dropdown.classList.remove('hidden');
+          activeIndex = itemsCache.length ? 0 : -1;
+          updateActive();
+          dropdown.querySelectorAll('.dd-item').forEach((node, idx) => {
+            node.addEventListener('mouseenter', () => { activeIndex = idx; updateActive(); });
+            node.addEventListener('click', () => {
+              const id = node.getAttribute('data-id');
+              const name = node.getAttribute('data-name') || 'All Parties';
+              selectParty(id, id ? name : '');
+              hide();
+            });
+          });
+        }
+        function hide(){ dropdown.classList.add('hidden'); }
+        function updateActive(){ dropdown.querySelectorAll('.dd-item').forEach((n,i) => n.classList.toggle('active', i === activeIndex)); }
+
+        input.addEventListener('input', e => render(e.target.value));
+        input.addEventListener('focus', e => render(e.target.value || ''));
+        input.addEventListener('keydown', e => {
+          if (dropdown.classList.contains('hidden')) return;
+          if (e.key === 'ArrowDown'){ e.preventDefault(); activeIndex = Math.min(activeIndex+1, (itemsCache.length||1)-1); updateActive(); }
+          else if (e.key === 'ArrowUp'){ e.preventDefault(); activeIndex = Math.max(activeIndex-1, 0); updateActive(); }
+          else if (e.key === 'Enter'){ e.preventDefault();
+            const node = dropdown.querySelectorAll('.dd-item')[activeIndex];
+            if (node){
+              const id = node.getAttribute('data-id');
+              const name = node.getAttribute('data-name') || 'All Parties';
+              selectParty(id, id ? name : '');
+              hide();
+            }
+          } else if (e.key === 'Escape'){ hide(); }
+        });
+        document.addEventListener('click', (e) => { if (!input.parentElement.contains(e.target)) hide(); });
+      }
+
+      // Modal utility
+      function openModal({ title, body, onSave, onReady }){
+        const backdrop = document.createElement('div');
+        backdrop.className = 'fixed inset-0 bg-slate-900/50 grid place-items-center p-4 z-50';
+        backdrop.innerHTML = `
+          <div class="w-full max-w-lg bg-white rounded-2xl p-5 sm:p-6 shadow-soft">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-lg font-semibold text-slate-900">${title || 'Modal'}</h3>
+              <button class="modal-close w-9 h-9 grid place-items-center rounded-full hover:bg-slate-100">✕</button>
+            </div>
+            <div class="modal-body space-y-3">${body || ''}</div>
+            <div class="flex items-center justify-end gap-2 mt-4">
+              <button class="modal-cancel px-4 py-2 rounded-lg bg-slate-200 hover:bg-slate-300">Cancel</button>
+              <button class="modal-save px-4 py-2 rounded-lg bg-slate-900 hover:bg-black text-white">Save</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(backdrop);
+        const close = () => { backdrop.remove(); };
+        backdrop.querySelector('.modal-close').onclick = close;
+        backdrop.querySelector('.modal-cancel').onclick = close;
+        backdrop.querySelector('.modal-save').onclick = () => { if(!onSave || onSave()) close(); };
+        if (onReady) setTimeout(onReady, 0);
+      }
+
+      function toast(msg){
+        const t = document.createElement('div');
+        t.textContent = msg;
+        t.className = 'fixed bottom-4 left-1/2 -translate-x-1/2 bg-black text-white text-sm px-3.5 py-2 rounded-lg shadow z-[90]';
+        document.body.appendChild(t);
+        setTimeout(() => { t.remove(); }, 1800);
+      }
+
+      // Number to words (Indian)
+      function toWords(numVal){
+        if (numVal === 0) return 'Zero Rupees';
+        const a = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+        const b = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+        function inWords(n){
+          if (n < 20) return a[n];
+          if (n < 100) return b[Math.floor(n/10)] + (n%10 ? ' ' + a[n%10] : '');
+          if (n < 1000) return a[Math.floor(n/100)] + ' Hundred' + (n%100 ? ' ' + inWords(n%100) : '');
+          return '';
+        }
+        function section(n, name){
+          if (!n) return '';
+          return inWords(n).trim() + ' ' + name + ' ';
+        }
+        let out = '';
+        let n = Math.abs(Math.floor(numVal));
+        const crore = Math.floor(n / 10000000); n %= 10000000;
+        const lakh = Math.floor(n / 100000); n %= 100000;
+        const thousand = Math.floor(n / 1000); n %= 1000;
+        const hundred = Math.floor(n / 100); const rest = n % 100;
+
+        if (crore) out += section(crore, 'Crore');
+        if (lakh) out += section(lakh, 'Lakh');
+        if (thousand) out += section(thousand, 'Thousand');
+        if (hundred) out += a[hundred] + ' Hundred ';
+        if (rest) out += inWords(rest) + ' ';
+        return (out.trim() || 'Zero') + ' Rupees';
+      }
+    })();
+  </script>
+</body>
+</html>
